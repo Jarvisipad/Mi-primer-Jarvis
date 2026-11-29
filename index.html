@@ -3781,8 +3781,10 @@ recognition.onresult = async event => {
 
     addMessage("assistant", respuesta);
     try {
- api("memory_save", { messages: conversation.slice(-2) })
-  .catch(error => console.warn("No se pudo guardar el saludo:", error));
+   await api("memory_save", { messages: conversation.slice(-2) });
+} catch (error) {
+  console.warn("No se pudo guardar el saludo:", error);
+}
 
     // Liberar el ciclo de voz tanto al terminar el saludo como mediante
     // un respaldo temporal: Safari/iOS puede no disparar siempre onend.
