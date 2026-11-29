@@ -3801,8 +3801,6 @@ recognition.onresult = async event => {
       }
 
       voiceCommandPending = false;
-      recognitionRunning = false;
-recognitionStartPending = false;
       if (handsFreeMode) {
         scheduleHandsFreeRestart(650);
       }
