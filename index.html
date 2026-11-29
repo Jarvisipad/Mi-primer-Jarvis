@@ -3780,11 +3780,7 @@ recognition.onresult = async event => {
     }
 
     addMessage("assistant", respuesta);
-    try {
-   await api("memory_save", { messages: conversation.slice(-2) });
-} catch (error) {
-  console.warn("No se pudo guardar el saludo:", error);
-}
+
 
     // Liberar el ciclo de voz tanto al terminar el saludo como mediante
     // un respaldo temporal: Safari/iOS puede no disparar siempre onend.
@@ -3814,6 +3810,12 @@ recognition.onresult = async event => {
       resumeAfterWakeGreeting,
       3200
     );
+        try {
+   await api("memory_save", { messages: conversation.slice(-2) });
+} catch (error) {
+  console.warn("No se pudo guardar el saludo:", error);
+}
+
     return;
   }
 
