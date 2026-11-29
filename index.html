@@ -3111,7 +3111,8 @@ const atajos = {
   safari: "JARVIS - Abrir Safari",
   mapas: "JARVIS - Abrir Mapas",
   whatsapp: "JARVIS - Abrir WhatsApp",
-enviarWhatsApp: "JARVIS - WhatsApp Voz"
+  enviarWhatsApp: "JARVIS - WhatsApp Voz",
+  spotify: "JARVIS - Buscar Spotify"
 };
 
   const atajo = atajos[nombre];
@@ -3173,7 +3174,21 @@ function resolveDirectCommand(rawText) {
 
     return { type: "send_whatsapp", recipient };
   }
+  // BÚSQUEDA DE MÚSICA EN SPOTIFY
+  if (
+    /\bspotify\b/i.test(normalized) &&
+    /\b(?:busca|buscar|pon|reproduce|reproducir|escucha|escuchar)\b/i.test(normalized)
+  ) {
+    let query = normalized
+      .replace(/^(?:(?:por favor|oye|hey)\s+)*/i, "")
+      .replace(/^(?:busca|buscar|pon|reproduce|reproducir|escucha|escuchar)\s+/i, "")
+      .replace(/^en\s+spotify\s+/i, "")
+      .replace(/\s+(?:en|de)\s+spotify$/i, "")
+      .trim();
 
+    if (!query) return { type: "spotify_missing_query" };
+    return { type: "spotify_search", query };
+  }
   // Solo interpreta como orden una construcción imperativa; "¿cómo abro Safari?" es una pregunta.
   const openPrefix = /^(?:(?:por favor|oye|hey)\s+)*(?:(?:quiero|necesito|puedes|podrias)\s+(?:que\s+)?)?(?:abre|abras|abrir|abreme|abrirme|inicia|inicies|iniciar|ejecuta|ejecutar|lanza|lanzar|muestra|mostrar)\s+/i;
   if (!openPrefix.test(normalized)) return null;
@@ -3257,7 +3272,21 @@ async function sendMessage() {
       ejecutarAtajoJarvis("enviarWhatsApp", directCommand.recipient);
       return;
     }
+    if (directCommand.type === "spotify_search") {
+      const answer = "Buscando " + directCommand.query + " en Spotify.";
+      addMessage("assistant", answer);
+      setState("ABRIENDO SPOTIFY...");
+      ejecutarAtajoJarvis("spotify", directCommand.query);
+      return;
+    }
 
+    if (directCommand.type === "spotify_missing_query") {
+      const answer = "¿Qué canción o artista quieres buscar en Spotify?";
+      addMessage("assistant", answer);
+      setState("FALTA LA BÚSQUEDA");
+      speak(answer);
+      return;
+    }
     if (directCommand.type === "open_app") {
       const shortcutKey = directCommand.app;
       const answer = "Abriendo " + directCommand.label + ".";
