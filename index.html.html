@@ -2068,6 +2068,12 @@ let conversation = [];
 let speakingEnabled = true;
 let recognition = null;
 let handsFreeMode = false;
+
+try {
+  handsFreeMode = localStorage.getItem("JEMA_HANDS_FREE") === "true";
+} catch (error) {
+  console.warn("No se pudo recuperar el estado de manos libres:", error);
+}
 let responseSpeaking = false;
 let restartHandsFreeListening = null;
 let busy = false;
@@ -3111,7 +3117,11 @@ const atajos = {
   safari: "JARVIS - Abrir Safari",
   mapas: "JARVIS - Abrir Mapas",
   whatsapp: "JARVIS - Abrir WhatsApp",
-enviarWhatsApp: "JARVIS - WhatsApp Voz"
+  enviarWhatsApp: "JARVIS - WhatsApp Voz",
+  spotify: "JEMASpotify",
+gmail: "JEMAGmail",
+outlook: "JEMAOutlook",
+bluradio: "JEMABluradio"
 };
 
   const atajo = atajos[nombre];
@@ -3134,6 +3144,107 @@ function normalizePersonalText(text) {
     .trim();
 }
 
+/* INTERPRETADOR DE ÓRDENES DIRECTAS
+   Ejecuta únicamente acciones que ya existen y están conectadas a Atajos o Mapbox.
+   Las preguntas informativas continúan hacia el motor de conversación. */
+function normalizeActionText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[¿?¡!.,;:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function resolveDirectCommand(rawText) {
+  const normalized = normalizeActionText(rawText);
+  if (!normalized) return null;
+
+  // WhatsApp tiene prioridad sobre "abrir WhatsApp" para no ignorar el envío solicitado.
+  const hasWhatsApp = /\b(?:whatsapp|watsapp|wasap|guasap)\b/i.test(normalized);
+  const hasSendVerb = /\b(?:envia|enviar|enviale|manda|mandar|mandale|escribe|escribir|escribile)\b/i.test(normalized);
+  const hasMessageWord = /\b(?:mensaje|whatsapp|watsapp|wasap|guasap)\b/i.test(normalized);
+
+  if (hasWhatsApp && hasSendVerb && hasMessageWord) {
+    const recipientMatch = normalized.match(
+      /\b(?:al|a|para)\s+(?:(?:el|la)\s+)?(?:(?:contacto|persona)\s+)?(.+?)(?=\s+(?:y\s+(?:dile|escribele|escribile|cuentale|indicale|comunicale)|con\s+(?:el|este)?\s*(?:mensaje|texto)|diciendole|que\s+diga|(?:un|el|este|ese)\s+(?:mensaje|whatsapp)|mensaje\s+que\s+diga|texto\s+que\s+diga|el\s+mensaje\s+es|el\s+texto\s+es)\b|$)/i
+    );
+
+    let recipient = recipientMatch ? recipientMatch[1].trim() : "";
+    recipient = recipient
+      .replace(/\s+(?:(?:a\s+traves\s+de)|por|en|de)\s+(?:whatsapp|watsapp|wasap|guasap)$/i, "")
+      .replace(/[.!?]+$/g, "")
+      .trim();
+
+    if (!recipient || recipient.length > 80 || /\b(?:envia|enviar|manda|mandar|mensaje|whatsapp|abre|abrir|busca)\b/i.test(recipient)) {
+      return { type: "whatsapp_missing_contact" };
+    }
+
+    return { type: "send_whatsapp", recipient };
+  }
+    // ABRIR GMAIL, OUTLOOK Y BLU RADIO
+  if (/\b(?:abre|abrir|inicia|iniciar|ejecuta|ejecutar)\b/i.test(normalized)) {
+    if (/\bgmail\b/i.test(normalized)) {
+      return { type: "open_app", app: "gmail", label: "Gmail" };
+    }
+
+    if (/\boutlook\b/i.test(normalized)) {
+     return { type: "open_app", app: "outlook", label: "Outlook" };
+    }
+
+    if (/\b(?:blu\s*radio|bluradio)\b/i.test(normalized)) {
+      return { type: "open_app", app: "bluradio", label: "Blu Radio" };
+    }
+  }
+  // BÚSQUEDA DE MÚSICA EN SPOTIFY
+  if (
+    /\bspotify\b/i.test(normalized) &&
+    /\b(?:busca|buscar|pon|reproduce|reproducir|escucha|escuchar)\b/i.test(normalized)
+  ) {
+    let query = normalized
+      .replace(/^(?:(?:por favor|oye|hey)\s+)*/i, "")
+      .replace(/^(?:busca|buscar|pon|reproduce|reproducir|escucha|escuchar)\s+/i, "")
+      .replace(/^en\s+spotify\s+/i, "")
+      .replace(/\s+(?:en|de)\s+spotify$/i, "")
+      .trim();
+
+    if (!query) return { type: "spotify_missing_query" };
+    return { type: "spotify_search", query };
+  }
+  // Solo interpreta como orden una construcción imperativa; "¿cómo abro Safari?" es una pregunta.
+  const openPrefix = /^(?:(?:por favor|oye|hey)\s+)*(?:(?:quiero|necesito|puedes|podrias)\s+(?:que\s+)?)?(?:abre|abras|abrir|abreme|abrirme|inicia|inicies|iniciar|ejecuta|ejecutar|lanza|lanzar|muestra|mostrar)\s+/i;
+  if (!openPrefix.test(normalized)) return null;
+
+  const target = normalized.replace(openPrefix, "").trim();
+  const appDefinitions = [
+    { key: "safari", label: "Safari", aliases: ["safari", "navegador", "internet"] },
+    { key: "mapas", label: "Mapas", aliases: ["mapas", "mapa", "apple maps"] },
+    { key: "whatsapp", label: "WhatsApp", aliases: ["whatsapp", "watsapp", "wasap", "guasap"] }
+  ];
+
+  const foundApps = appDefinitions.filter(app =>
+    app.aliases.some(alias => new RegExp("\\b" + alias.replace(/\s+/g, "\\s+") + "\\b", "i").test(target))
+  );
+  if (foundApps.length > 1) {
+    return { type: "multiple_apps", apps: foundApps.map(app => app.label) };
+  }
+
+  let cleanTarget = target
+    .replace(/^(?:la|el|mi)\s+(?:aplicacion|app)(?:\s+de)?\s+/, "")
+    .replace(/^(?:el|mi)\s+navegador\s+/, "")
+    .replace(/^(?:la|el|mi)\s+/, "")
+    .replace(/\s+(?:por favor|porfa|ahora|ya|un momento)$/, "")
+    .trim();
+
+  const selectedApp = appDefinitions.find(app =>
+    app.aliases.some(alias => cleanTarget === alias)
+  );
+
+  if (!selectedApp) return null;
+  return { type: "open_app", app: selectedApp.key, label: selectedApp.label };
+}
+
 function isExplicitMemoryRequest(text) {
   const normalized = normalizePersonalText(text);
   return /\b(?:guarda|guardar|guarde|almacena|almacenar|almacene|recuerda|recuerdame)\b.{0,100}\b(?:memoria|recuerdo)\b/.test(normalized)
@@ -3151,44 +3262,64 @@ async function sendMessage() {
   const text = $("command").value.trim();
 
   if (!text || busy || initializing) return;
-  const comando = text.toLowerCase();
-  const solicitudWhatsApp = text.match(
-/(?:env[ií]a|enviar|manda|mandar)\s+(?:un\s+)?mensaje(?:\s+por\s+whatsapp|\s+de\s+whatsapp)?\s+a\s+(.+)/i
-);
+  const directCommand = resolveDirectCommand(text);
 
-if (solicitudWhatsApp) {
-  const contacto = solicitudWhatsApp[1].trim().replace(/[.!?]+$/, "");
+  if (directCommand) {
+    $("command").value = "";
+    addMessage("user", text);
 
-  if (!contacto) {
-    addMessage("assistant", "Dime a quién deseas enviar el mensaje.");
-    return;
+    if (directCommand.type === "multiple_apps") {
+      const answer = "Entendí que quieres abrir varias aplicaciones: " +
+        directCommand.apps.join(" y ") +
+        ". Para evitar que una apertura interrumpa la otra, dime cuál quieres abrir primero.";
+      addMessage("assistant", answer);
+      setState("ORDEN PENDIENTE DE CONFIRMACIÓN");
+      speak(answer);
+      return;
+    }
+
+    if (directCommand.type === "whatsapp_missing_contact") {
+      const answer = "Claro. ¿A qué contacto quieres enviar el mensaje por WhatsApp?";
+      addMessage("assistant", answer);
+      setState("FALTA EL DESTINATARIO");
+      speak(answer);
+      return;
+    }
+
+    if (directCommand.type === "send_whatsapp") {
+      const answer = "Iniciando el atajo de WhatsApp para " + directCommand.recipient +
+        ". Completa los pasos que te solicite el iPad.";
+      addMessage("assistant", answer);
+      setState("ABRIENDO WHATSAPP...");
+      ejecutarAtajoJarvis("enviarWhatsApp", directCommand.recipient);
+      return;
+    }
+    if (directCommand.type === "spotify_search") {
+      const answer = "Buscando " + directCommand.query + " en Spotify.";
+      addMessage("assistant", answer);
+      setState("ABRIENDO SPOTIFY...");
+      ejecutarAtajoJarvis("spotify", directCommand.query);
+      return;
+    }
+
+    if (directCommand.type === "spotify_missing_query") {
+      const answer = "¿Qué canción o artista quieres buscar en Spotify?";
+      addMessage("assistant", answer);
+      setState("FALTA LA BÚSQUEDA");
+      speak(answer);
+      return;
+    }
+    if (directCommand.type === "open_app") {
+      const shortcutKey = directCommand.app;
+      const answer = "Abriendo " + directCommand.label + ".";
+      addMessage("assistant", answer);
+      setState("ABRIENDO " + directCommand.label.toUpperCase() + "...");
+      ejecutarAtajoJarvis(shortcutKey);
+      return;
+    }
   }
 
   $("command").value = "";
-  addMessage("user", text);
-  addMessage("assistant", "Preparando un mensaje de WhatsApp para " + contacto + ".");
-
-  ejecutarAtajoJarvis("enviarWhatsApp", contacto);
-  return;
-}
-  $("command").value = "";
-if (comando.includes("abre safari")) {
-  ejecutarAtajoJarvis("safari");
-  addMessage("assistant", "Abriendo Safari.");
-  return;
-}
-
-if (comando.includes("abre mapas")) {
-  ejecutarAtajoJarvis("mapas");
-  addMessage("assistant", "Abriendo Mapas.");
-  return;
-}
-
-if (comando.includes("abre whatsapp")) {
-  ejecutarAtajoJarvis("whatsapp");
-  addMessage("assistant", "Abriendo WhatsApp.");
-  return;
-}
   busy = true;
   $("send").disabled = true;
   $("command").value = "";
@@ -3229,12 +3360,7 @@ if (pendingTrafficOrigin) {
     setState("J.E.M.A. LISTO");
     speak(routeResult.answer);
 
-    if (
-  routeResult.trafficStatus === "congestionado" ||
-  routeResult.trafficStatus === "muy congestionado"
-) {
-  showTrafficNavigationOptions(routeResult);
-}
+    showTrafficNavigationOptions(routeResult);
     pendingTrafficOrigin = null;
     return;
 
@@ -3248,14 +3374,18 @@ if (pendingTrafficOrigin) {
   }
 }
 
-const asksTraffic =
-  /\b(tráfico|trafico|tránsito|transito|congestión|congestion|congestionado|congestionada)\b/i.test(text);
+const normalizedRouteCommand = normalizeActionText(text);
+const asksTrafficDefinition = /^(?:que es|que significa|explica|define)\s+(?:el\s+)?trafico\b/.test(normalizedRouteCommand);
+const explicitRouteIntent = /\b(?:como llego|como llegar|llevame|navegame|navega|navegar|dirigeme|guiame)\b/.test(normalizedRouteCommand)
+  || /\b(?:ruta|navegacion)\s+(?:a|al|hacia|hasta)\b/.test(normalizedRouteCommand);
+const mentionsTraffic = /\b(?:trafico|transito|congestion|congestionado|congestionada)\b/.test(normalizedRouteCommand);
+const asksTraffic = !asksTrafficDefinition && (mentionsTraffic || explicitRouteIntent);
 
 if (asksTraffic) {
   try {
-    // Detectar si el usuario ya incluyó el destino en la misma frase
+    // Reconoce destinos incluidos en expresiones naturales como "llévame a", "cómo llego a" o "ruta hacia".
     const inlineDestMatch = text.match(
-      /\b(?:hacia|hasta|para\s+ir\s+a(?:l)?|ir\s+a(?:l)?|a(?:l)?)\s+(.+)/i
+      /\b(?:hacia|hasta|para\s+ir\s+a(?:l)?|ir\s+a(?:l)?|como\s+llegar\s+a(?:l)?|como\s+llego\s+a(?:l)?|llevame\s+a(?:l)?|navega(?:r)?\s+(?:a(?:l)?|hasta)|dirigeme\s+a(?:l)?|guiame\s+a(?:l)?|a(?:l)?)\s+(.+)/i
     );
 
     if (inlineDestMatch && inlineDestMatch[1].trim().length > 2) {
@@ -3267,12 +3397,7 @@ if (asksTraffic) {
       setState("J.E.M.A. LISTO");
       speak(routeResult.answer);
 
-      if (
-        routeResult.trafficStatus === "congestionado" ||
-        routeResult.trafficStatus === "muy congestionado"
-      ) {
-        showTrafficNavigationOptions(routeResult);
-      }
+      showTrafficNavigationOptions(routeResult);
       pendingTrafficOrigin = null;
       return;
     }
@@ -3429,6 +3554,7 @@ try {
     );
 
     setState("ERROR DE COMUNICACIÓN");
+    speak("No pude completar la solicitud. " + error.message);
     console.error(error);
 
   } finally {
@@ -3460,9 +3586,9 @@ const SpeechRecognition =
 if (SpeechRecognition) {
   recognition = new SpeechRecognition();
   recognition.lang = "es-CO";
-  recognition.continuous = false;
+  recognition.continuous = true;
   recognition.interimResults = false;
-  recognition.maxAlternatives = 1;
+  recognition.maxAlternatives = 3;
 
   function updateHandsFreeButton() {
     $("voice").textContent = handsFreeMode
@@ -3495,8 +3621,9 @@ if (SpeechRecognition) {
       recognitionStartPending = false;
       console.warn("No se pudo iniciar el reconocimiento:", error);
 
-      if (error.name !== "InvalidStateError" && handsFreeMode) {
-        scheduleHandsFreeRestart(1500);
+      if (handsFreeMode) {
+        $("voiceStatus").textContent = "◈ Micrófono: reintentando activación...";
+        scheduleHandsFreeRestart(error.name === "InvalidStateError" ? 1200 : 1500);
       }
     }
   }
@@ -3568,7 +3695,20 @@ recognition.onresult = async event => {
   const result = event.results[event.resultIndex];
   if (!result || !result.isFinal) return;
 
-  const spokenText = result[0].transcript.trim();
+  // El reconocimiento puede transcribir J.E.M.A. como "gema", "yema" o "gemma".
+  // Revisamos varias alternativas del motor de voz antes de descartar el saludo.
+  const alternatives = Array.from(result).map(item => String(item.transcript || "").trim()).filter(Boolean);
+  const isWakeTranscript = value => {
+    const normalized = String(value || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return /^(?:(?:oye|hey)\s+)?(?:hola\s+)?(?:jema|gema|yema|jemma|gemma|hema|jarvis|jarvi)(?:\s+hola)?$/i.test(normalized);
+  };
+  const spokenText = (alternatives.find(isWakeTranscript) || alternatives[0] || "").trim();
   if (!spokenText) return;
 
   const normalizedText = spokenText
@@ -3591,10 +3731,14 @@ recognition.onresult = async event => {
   }
 
   // Un saludo explícito puede iniciar un saludo breve; no es obligatorio para las demás órdenes.
-  const isWakeWord = /^(?:hola\s+(?:jema|jarvis|jarvi)|ola\s+(?:jema|jarvis)|(?:jema|jarvis)\s+hola)$/i.test(normalizedText);
+  const isWakeWord = isWakeTranscript(normalizedText);
   if (isWakeWord) {
     addMessage("user", spokenText);
     voiceCommandPending = true;
+    // Detener la captura al reconocer la frase para que J.E.M.A. no escuche su propia respuesta.
+    try { recognition.stop(); } catch (error) {
+      console.warn("No se pudo pausar el micrófono para responder:", error);
+    }
 
     const clock = getBogotaClockParts();
     let respuesta = clock.hour >= 5 && clock.hour < 12
@@ -3646,34 +3790,64 @@ recognition.onresult = async event => {
     }
 
     addMessage("assistant", respuesta);
-    try {
-      await api("memory_save", { messages: conversation.slice(-2) });
-    } catch (error) {
-      console.warn("No se pudo guardar el saludo:", error);
-    }
 
-    speak(respuesta, () => {
+
+    // Liberar el ciclo de voz tanto al terminar el saludo como mediante
+    // un respaldo temporal: Safari/iOS puede no disparar siempre onend.
+    let wakeGreetingRecoveryDone = false;
+    let wakeGreetingFallbackTimer = null;
+
+    const resumeAfterWakeGreeting = () => {
+      if (wakeGreetingRecoveryDone) return;
+      wakeGreetingRecoveryDone = true;
+
+      if (wakeGreetingFallbackTimer !== null) {
+        clearTimeout(wakeGreetingFallbackTimer);
+        wakeGreetingFallbackTimer = null;
+      }
+
       voiceCommandPending = false;
-      if (handsFreeMode) scheduleHandsFreeRestart(500);
-    });
+      if (handsFreeMode) {
+        scheduleHandsFreeRestart(650);
+      }
+    };
+
+    speak(respuesta, resumeAfterWakeGreeting);
+
+    // Respaldo si el evento de fin de voz no llega. El programador de escucha
+    // espera a que speechSynthesis termine antes de abrir de nuevo el micrófono.
+    wakeGreetingFallbackTimer = setTimeout(
+      resumeAfterWakeGreeting,
+      3200
+    );
+        try {
+   await api("memory_save", { messages: conversation.slice(-2) });
+} catch (error) {
+  console.warn("No se pudo guardar el saludo:", error);
+}
+
     return;
   }
 
-  // Cualquier otra frase se procesa directamente: no hace falta repetir "Hola JARVIS".
-  $("command").value = spokenText;
-  voiceCommandPending = true;
+//// Cualquier otra frase se procesa directamente: no hace falta repetir "Hola JARVIS".
+$("command").value = spokenText;
+voiceCommandPending = true;
+// Pausar el micrófono mientras J.E.M.A. procesa y responde.
+try { recognition.stop(); } catch (error) {
+  console.warn("No se pudo pausar el micrófono para responder:", error);
+}
 
-  try {
-    await sendMessage();
-    $("command").blur();
-  } catch (error) {
-    console.error("Error procesando la orden:", error);
-  } finally {
-    voiceCommandPending = false;
-    if (handsFreeMode && !responseSpeaking) {
-      scheduleHandsFreeRestart(500);
-    }
+try {
+  await sendMessage();
+  $("command").blur();
+} catch (error) {
+  console.error("Error procesando la orden:", error);
+} finally {
+  voiceCommandPending = false;
+  if (handsFreeMode && !responseSpeaking) {
+    scheduleHandsFreeRestart(500);
   }
+}
 };
 
   recognition.onerror = event => {
@@ -3691,7 +3865,9 @@ recognition.onresult = async event => {
     ) {
       handsFreeMode = false;
       clearTimeout(restartTimer);
+      clearTimeout(foregroundResumeTimer);
       updateHandsFreeButton();
+      $("voiceStatus").textContent = "◈ Micrófono: revisa el permiso del navegador (" + event.error + ")";
 
       setState("REVISAR PERMISO DEL MICRÓFONO");
     }
@@ -3729,39 +3905,79 @@ recognition.onresult = async event => {
   $("voice").addEventListener("click", () => {
     if (handsFreeMode) {
       handsFreeMode = false;
+      localStorage.setItem("JEMA_HANDS_FREE", "false");
       clearTimeout(restartTimer);
+      clearTimeout(foregroundResumeTimer);
       updateHandsFreeButton();
 
-      if (recognitionRunning || recognitionStartPending) {
-        setState("TERMINANDO ESCUCHA...");
-      } else {
-        setState("MODO MANOS LIBRES DESACTIVADO");
+      try {
+        if (recognitionRunning || recognitionStartPending) recognition.stop();
+      } catch (error) {
+        console.warn("No se pudo detener el micrófono:", error);
       }
 
+      $("voiceStatus").textContent = "◈ Micrófono: desactivado";
+      setState("MODO MANOS LIBRES DESACTIVADO");
       return;
     }
 
+    // Importante en iPad/iPhone: iniciar el micrófono directamente desde el toque
+    // del usuario. No depender del evento onend de SpeechSynthesis para empezar a escuchar.
     handsFreeMode = true;
+    localStorage.setItem("JEMA_HANDS_FREE", "true");
     voiceCommandPending = false;
+    clearTimeout(restartTimer);
     updateHandsFreeButton();
-
+    $("voiceStatus").textContent = "◈ Micrófono: solicitando escucha...";
     setState("PREPARANDO MODO MANOS LIBRES...");
-    // Una confirmación natural activa la voz del navegador; después comienza la escucha silenciosa.
-    speak("A tu disposición, señor.", () => {
-      if (handsFreeMode) startListeningSilently();
-    });
+    startRecognitionNow();
   });
 
-  /* REANUDAR AL VOLVER A JARVIS */
+  let foregroundResumeTimer = null;
+
+  function resumeHandsFreeAfterForeground() {
+    if (!handsFreeMode || document.hidden) return;
+
+    clearTimeout(foregroundResumeTimer);
+    clearTimeout(restartTimer);
+    $("voiceStatus").textContent = "◈ Micrófono: reactivando escucha...";
+
+    // iOS puede cerrar la sesión de reconocimiento al cambiar a otra aplicación.
+    // Esperamos a que la página vuelva al primer plano y limpiamos estados obsoletos.
+    foregroundResumeTimer = setTimeout(() => {
+      foregroundResumeTimer = null;
+      if (!handsFreeMode || document.hidden) return;
+
+      if (!busy) {
+        recognitionRunning = false;
+        recognitionStartPending = false;
+        voiceCommandPending = false;
+      }
+
+      if (!busy && !initializing) {
+        startListeningSilently();
+      }
+    }, 900);
+  }
+
+  /* PAUSAR AL SALIR Y RECUPERAR AL REGRESAR A J.E.M.A. */
   document.addEventListener("visibilitychange", () => {
-    if (
-      !document.hidden &&
-      handsFreeMode &&
-      !recognitionRunning
-    ) {
-      scheduleHandsFreeRestart(700);
+    if (document.hidden) {
+      clearTimeout(restartTimer);
+      clearTimeout(foregroundResumeTimer);
+      if (handsFreeMode && (recognitionRunning || recognitionStartPending)) {
+        try { recognition.stop(); } catch (error) {
+          console.warn("No se pudo pausar el micrófono:", error);
+        }
+      }
+      return;
     }
+
+    resumeHandsFreeAfterForeground();
   });
+
+  window.addEventListener("pageshow", resumeHandsFreeAfterForeground);
+  window.addEventListener("focus", resumeHandsFreeAfterForeground);
 
   updateHandsFreeButton();
 
