@@ -3203,7 +3203,6 @@ function resolveDirectCommand(rawText) {
   const foundApps = appDefinitions.filter(app =>
     app.aliases.some(alias => new RegExp("\\b" + alias.replace(/\s+/g, "\\s+") + "\\b", "i").test(target))
   );
-
   if (foundApps.length > 1) {
     return { type: "multiple_apps", apps: foundApps.map(app => app.label) };
   }
