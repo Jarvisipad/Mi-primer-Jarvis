@@ -3817,22 +3817,32 @@ recognition.onresult = async event => {
     return;
   }
 
-  // Cualquier otra frase se procesa directamente: no hace falta repetir "Hola JARVIS".
-  $("command").value = spokenText;
-  voiceCommandPending = true;
+// J.E.M.A. solo procesa órdenes cuando la llaman por su nombre.
+const wakePrefixPattern = /^\s*(?:(?:oye|hey)\s+)?(?:hola\s+)?(?:j\.?\s*e\.?\s*m\.?\s*a\.?|gema|yema|jemma|gemma|hema|jarvis|jarvi)\b[\s,;:¡!¿?]*/i;
 
-  try {
-    await sendMessage();
-    $("command").blur();
-  } catch (error) {
-    console.error("Error procesando la orden:", error);
-  } finally {
-    voiceCommandPending = false;
-    if (handsFreeMode && !responseSpeaking) {
-      scheduleHandsFreeRestart(500);
-    }
+if (!wakePrefixPattern.test(spokenText)) {
+  return;
+}
+
+const commandText = spokenText.replace(wakePrefixPattern, "").trim();
+
+// Si solo dicen su nombre, el saludo ya se gestiona arriba.
+if (!commandText) return;
+
+$("command").value = commandText;
+voiceCommandPending = true;
+
+try {
+  await sendMessage();
+  $("command").blur();
+} catch (error) {
+  console.error("Error procesando la orden:", error);
+} finally {
+  voiceCommandPending = false;
+  if (handsFreeMode && !responseSpeaking) {
+    scheduleHandsFreeRestart(500);
   }
-};
+}
 
   recognition.onerror = event => {
     recognitionStartPending = false;
