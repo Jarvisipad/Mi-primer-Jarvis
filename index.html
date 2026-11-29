@@ -3548,6 +3548,7 @@ try {
     );
 
     setState("ERROR DE COMUNICACIÓN");
+    speak("No pude completar la solicitud. " + error.message);
     console.error(error);
 
   } finally {
