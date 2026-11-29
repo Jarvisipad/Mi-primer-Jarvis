@@ -2068,6 +2068,12 @@ let conversation = [];
 let speakingEnabled = true;
 let recognition = null;
 let handsFreeMode = false;
+
+try {
+  handsFreeMode = localStorage.getItem("JEMA_HANDS_FREE") === "true";
+} catch (error) {
+  console.warn("No se pudo recuperar el estado de manos libres:", error);
+}
 let responseSpeaking = false;
 let restartHandsFreeListening = null;
 let busy = false;
@@ -3891,6 +3897,7 @@ try {
   $("voice").addEventListener("click", () => {
     if (handsFreeMode) {
       handsFreeMode = false;
+      localStorage.setItem("JEMA_HANDS_FREE", "false");
       clearTimeout(restartTimer);
       clearTimeout(foregroundResumeTimer);
       updateHandsFreeButton();
@@ -3909,6 +3916,7 @@ try {
     // Importante en iPad/iPhone: iniciar el micrófono directamente desde el toque
     // del usuario. No depender del evento onend de SpeechSynthesis para empezar a escuchar.
     handsFreeMode = true;
+    localStorage.setItem("JEMA_HANDS_FREE", "true");
     voiceCommandPending = false;
     clearTimeout(restartTimer);
     updateHandsFreeButton();
