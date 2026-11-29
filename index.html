@@ -3112,7 +3112,10 @@ const atajos = {
   mapas: "JARVIS - Abrir Mapas",
   whatsapp: "JARVIS - Abrir WhatsApp",
   enviarWhatsApp: "JARVIS - WhatsApp Voz",
-  spotify: "JEMASpotify"
+  spotify: "JEMASpotify",
+gmail: "JEMAGmail",
+outlook: "JEMAOutlook",
+bluradio: "JEMABluradio"
 };
 
   const atajo = atajos[nombre];
@@ -3173,6 +3176,20 @@ function resolveDirectCommand(rawText) {
     }
 
     return { type: "send_whatsapp", recipient };
+  }
+    // ABRIR GMAIL, OUTLOOK Y BLU RADIO
+  if (/\b(?:abre|abrir|inicia|iniciar|ejecuta|ejecutar)\b/i.test(normalized)) {
+    if (/\bgmail\b/i.test(normalized)) {
+      return { type: "open_app", app: "gmail", label: "Gmail" };
+    }
+
+    if (/\boutlook\b/i.test(normalized)) {
+     return { type: "open_app", app: "outlook", label: "Outlook" };
+    }
+
+    if (/\b(?:blu\s*radio|bluradio)\b/i.test(normalized)) {
+      return { type: "open_app", app: "bluradio", label: "Blu Radio" };
+    }
   }
   // BÚSQUEDA DE MÚSICA EN SPOTIFY
   if (
