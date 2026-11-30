@@ -1926,7 +1926,7 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.1</strong>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.1 · CONSULTAS 1</strong>
         <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca ACTIVAR MANOS LIBRES. Primero escucharás una confirmación de voz.</div>
       </div>
     </div>
@@ -2014,7 +2014,8 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
     <div class="status-line" id="memoryStatus">◈ Memoria: pendiente</div>
     <div class="status-line" id="voiceStatus" role="status">◈ Micrófono: disponible</div>
     <div class="status-line" id="speechStatus" role="status">◈ Voz: lista</div>
-    <div style="color:#78a9c2;font-size:11px">Voz y escucha · VOZ 3.1 · 29/11/2026</div>
+    <div class="status-line" id="knowledgeStatus" role="status">◈ Consultas: comprobando el servidor...</div>
+    <div style="color:#78a9c2;font-size:11px">Voz y escucha · VOZ 3.1 · CONSULTAS 1</div>
     <div class="section-title" style="margin-top:25px">INFORMACIÓN</div>
     <div style="color:#78a9c2;font-size:12px;line-height:2">
       <div>Dispositivo: iPad</div>
@@ -2097,10 +2098,10 @@ function setState(text) {
     const state = String(text).toUpperCase();
     if (state.includes("ESCUCHANDO")) core.classList.add("is-listening");
     else if (state.includes("HABLANDO")) core.classList.add("is-speaking");
-    else if (state.includes("PROCESANDO") || state.includes("OBTENIENDO")) core.classList.add("is-processing");
+    else if (state.includes("PROCESANDO") || state.includes("OBTENIENDO") || state.includes("CONSULTANDO")) core.classList.add("is-processing");
   }
   if (visualizer) {
-    visualizer.classList.toggle("is-active", /ESCUCHANDO|HABLANDO|PROCESANDO|OBTENIENDO/i.test(String(text)));
+    visualizer.classList.toggle("is-active", /ESCUCHANDO|HABLANDO|PROCESANDO|OBTENIENDO|CONSULTANDO/i.test(String(text)));
   }
 }
 
@@ -2451,7 +2452,7 @@ if (Array.isArray(data.messages) && data.messages.length > 0) {
     if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(250);
   }
 }
-initialize();
+initialize().then(checkKnowledgeConnection);
 /* MEMORIA AVANZADA */
 
 async function loadFacts() {
@@ -3266,10 +3267,371 @@ function shouldExtractPersonalFacts(text) {
   return explicitMemoryRequest || personalFact;
 }
 
-async function sendMessage() {
+/* CONSULTAS 1 · FUENTES Y ESTADO DE LA CONSULTA */
+let pendingKnowledgeContext = null;
+
+function isLocalWeatherQuestion(text) {
+  const normalized = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[¿?¡!]/g, " ").replace(/\s+/g, " ").trim();
+  if (/\b(?:que es|que significa|definicion|concepto|diferencia entre|por que|como se|como funciona|causas|cambio climatico|calentamiento global)\b/.test(normalized)) return false;
+  if (/\b(?:clima|pronostico|llover|llueve|lloviendo|lluvia)\b/.test(normalized)) return true;
+  if (/\b(?:tiempo (?:hace|hara|en)|(?:esta|estara) el tiempo)\b/.test(normalized)) return true;
+  return /\btemperatura\b/.test(normalized) && /\b(?:en|de)\b/.test(normalized) &&
+    /\b(?:hace|hay|maxima|minima|hoy|manana|ayer)\b/.test(normalized) &&
+    !/\b(?:cuerpo|corporal|bebe|nino|fiebre|horno|agua|cocina|ebullicion|fusion|estrella|sol|planeta|motor|procesador)\b/.test(normalized);
+}
+
+function normalizeKnowledgeInput(input) {
+  if (!input || input.kind !== "voice") return { kind: "text", alternatives: [] };
+  const alternatives = (Array.isArray(input.alternatives) ? input.alternatives : [])
+    .slice(0, 3)
+    .map(item => ({
+      transcript: String(item?.transcript || "").trim().slice(0, 1200),
+      confidence: typeof item?.confidence === "number" && Number.isFinite(item.confidence)
+        ? Math.min(1, Math.max(0, item.confidence)) : null
+    }))
+    .filter(item => item.transcript);
+  return { kind: "voice", alternatives };
+}
+
+function safeKnowledgeSources(sources) {
+  const result = [];
+  const seen = new Set();
+  for (const source of Array.isArray(sources) ? sources.slice(0, 8) : []) {
+    try {
+      const url = new URL(String(source?.url || ""));
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password || seen.has(url.href)) continue;
+      if (/[?&](?:access_token|api_key|token|key)=/i.test(url.search)) continue;
+      seen.add(url.href);
+      result.push({ title: String(source?.title || url.hostname).slice(0, 250), url: url.href });
+    } catch (_) { /* Ignorar enlaces inválidos. */ }
+  }
+  return result;
+}
+
+function showKnowledgeDetails(result) {
+  if (!result || !result.verification) return;
+  const verification = result.verification;
+  const labels = {
+    supported: "Fuentes consultadas",
+    calculated: "Distancia calculada",
+    clarify: "Falta confirmar un dato",
+    insufficient: "No se pudo confirmar el dato",
+    unavailable: "Consulta no disponible",
+    route_required: "Falta calcular la ruta"
+  };
+  const label = labels[verification.status] || "Consulta de información";
+  const status = $("knowledgeStatus");
+  if (status) status.textContent = "◈ Consultas: " + label.toLowerCase();
+  const message = $("chat")?.lastElementChild;
+  if (!message) return;
+  const details = document.createElement("div");
+  details.style.cssText = "margin-top:12px;padding-top:9px;border-top:1px solid #17628a;font-size:12px;line-height:1.5;color:#b6d9e8";
+  const heading = document.createElement("div");
+  const when = new Date(verification.checkedAt || "");
+  heading.textContent = label + (Number.isFinite(when.getTime())
+    ? " · " + new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }).format(when)
+    : "");
+  details.appendChild(heading);
+  for (const source of safeKnowledgeSources(result.sources)) {
+    const line = document.createElement("div");
+    const link = document.createElement("a");
+    link.href = source.url;
+    link.textContent = source.title;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.style.color = "#6de9ff";
+    line.appendChild(link);
+    details.appendChild(line);
+  }
+  message.appendChild(details);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+async function checkKnowledgeConnection() {
+  const status = $("knowledgeStatus");
+  if (!status) return;
+  try {
+    const result = await api("knowledge_status");
+    if (result.revision !== "CONSULTAS 1") {
+      status.textContent = "◈ Consultas: pendiente de actualizar el servidor";
+      return;
+    }
+    status.textContent = result.searchConfigured
+      ? "◈ Consultas: buscador configurado · pendiente de primera consulta"
+      : "◈ Consultas: falta configurar el buscador";
+  } catch (_) {
+    status.textContent = "◈ Consultas: no se pudo comprobar el servidor";
+  }
+}
+
+
+/* Distancias verificables: no usa la ubicación del dispositivo ni el chat.
+ * Se integra después de MAPBOX_TOKEN. No conserva respuestas de geocodificación.
+ * Mapbox Geocoding v6: https://docs.mapbox.com/api/search/geocoding/
+ * Mapbox Directions v5: https://docs.mapbox.com/api/navigation/directions/
+ * Contrato: null fuera de alcance; {answer, sources, verification} en otro caso.
+ */
+const getDistanceAnswer = (() => {
+  const GEOCODING_DOCS = "https://docs.mapbox.com/api/search/geocoding/";
+  const DIRECTIONS_DOCS = "https://docs.mapbox.com/api/navigation/directions/";
+  const REPEAT_QUESTION = "Repite la pregunta completa con las dos ciudades o municipios y, si hace falta, su departamento, estado o país: por ejemplo, «distancia de Cali, Colombia, a Bogotá, Colombia».";
+
+  const normalize = value => String(value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[¿?¡!]/g, " ").replace(/\s+/g, " ").trim();
+
+  function result(answer, status, details = {}, sources = []) {
+    return { answer, sources, verification: { status, domain: "distance", ...details } };
+  }
+
+  function clarify(answer) {
+    return result(answer + " " + REPEAT_QUESTION, "clarify");
+  }
+
+  function parse(text) {
+    const input = normalize(text);
+    const hasDistance = /\b(?:distancias?|kilometros?|kilometraje|kms?|millas?)\b/.test(input) ||
+      /\b(?:que tan lejos|a cuanto (?:queda|esta))\b/.test(input);
+    const travelContext = /\b(?:viaje|viajar|recorrido|carretera|conduccion|conducir|carro|coche|automovil|avion|autobus|tren)\b/.test(input) ||
+      /\b(?:ir|llegar)\s+(?:de|desde|a|hasta|hacia)\b/.test(input) ||
+      /\ben linea recta\s+(?:de|desde|entre)\b/.test(input);
+    const hasTravelTime = travelContext && /\b(?:cuanto (?:tiempo )?(?:(?:se|me) )?(?:tarda|demora)|tiempo (?:de (?:viaje|recorrido)|para (?:viajar|ir|llegar))|cuanto tiempo (?:hay|es|toma|lleva|se necesita))\b/.test(input);
+    if (!hasDistance && !hasTravelTime) return null;
+
+    // Estas expresiones pertenecen a otros dominios; no son solicitudes de ruta.
+    if (/\b(?:distancia (?:social|emocional|afectiva|psicologica|euclidiana|entre puntos|de (?:seguridad|frenado))|distanciamiento|relacion a distancia|educacion a distancia|trabajo a distancia|anos luz|planetas?|galaxias?|universo|la tierra y (?:la luna|el sol)|punto [a-z] y [a-z])\b/.test(input) ||
+        /\b(?:pantallas?|monitores?|televisores?|ojos|ergonomia|sistema solar|tierra\s+(?:a|al|y|hasta)\s+(?:(?:la|el)\s+)?(?:luna|sol))\b/.test(input) ||
+        /\b(?:que (?:es|significa)|defin(?:e|icion)|concepto|formula|teorema)\b.*\bdistancia\b/.test(input) ||
+        /\b(?:convierte|convertir|equivale|equivalen)\b/.test(input) ||
+        /\b(?:kilometros?|millas?)\s+(?:son|tiene|tienen)\s+\d/.test(input) ||
+        /\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|fechas?|aniversario)\b/.test(input) && !hasDistance) return null;
+
+    if (input.length > 650) return { issue: "La pregunta de distancia es demasiado larga para identificar con seguridad los lugares." };
+    const straight = /\b(?:linea recta|vuelo de pajaro|distancia aerea|geodesica)\b/.test(input);
+    if (/\b(?:en (?:avion|bus|autobus|tren|barco|moto)|vuelo (?:comercial|directo))\b/.test(input)) {
+      return { issue: "Esta consulta admite carretera en carro o distancia en línea recta. Para itinerarios de avión, bus, tren, barco o moto necesito un servicio específico de ese transporte." };
+    }
+    if (/\b(?:via|pasando por|evitando|sin peajes|(?:ruta|distancia|camino) mas cort[ao]|por (?:la )?(?:ruta|via) de)\b/.test(input)) {
+      return { issue: "Puedo calcular la ruta que devuelve el servicio entre dos municipios. Una ruta por puntos intermedios o con restricciones necesita consultarse como tal en un mapa." };
+    }
+    if (/\b(?:a pie|caminando|en bicicleta|en bici)\b/.test(input)) {
+      return { issue: "Esta consulta de distancias admite carretera en carro o línea recta. Indica una de esas opciones para que el cálculo corresponda al recorrido solicitado." };
+    }
+    if (straight && hasTravelTime) {
+      return { issue: "La distancia en línea recta no permite calcular un tiempo de viaje. Indica si quieres la distancia en línea recta o el tiempo por carretera en carro." };
+    }
+
+    const clean = input
+      .replace(/\b(?:por (?:la )?carretera|en (?:carro|coche|automovil)|en linea recta|a vuelo de pajaro|distancia aerea|geodesica)\b/g, " ")
+      .replace(/\b(?:por favor|gracias)\s*[.,]*$/g, "")
+      .replace(/\s+/g, " ").trim();
+    const pair = clean.match(/\bentre\s+(.+?)\s+(?:y|e)\s+(.+)$/) ||
+      clean.match(/\b(?:desde|de)\s+(.+?)\s+(?:hasta|a)\s+(.+)$/);
+    // Un token «distancia» o «tiempo» por sí solo no convierte una consulta
+    // general en una ruta. Solo pedir extremos si existe contexto geográfico.
+    const geographicHint = travelContext || /\b(?:ciudades?|municipios?|pueblos?|departamentos?|paises?)\b/.test(input) ||
+      /\b(?:de|desde|hasta|hacia)\s+[a-z]/.test(clean);
+    if (!pair) return geographicHint
+      ? { issue: "Para calcular una distancia necesito el lugar de salida y el de llegada; no tomaré tu ubicación como origen." }
+      : null;
+    const cleanPlace = value => value
+      .replace(/^(?:la ciudad de|el municipio de|ciudad de|municipio de)\s+/, "")
+      .replace(/[.,:;\s]+$/g, "").trim();
+    const origin = cleanPlace(pair[1]);
+    const destination = cleanPlace(pair[2]);
+    if (!hasDistance && (/\d/.test(origin + destination) ||
+        /\b(?:ayer|hoy|manana|antes|despues|lunes|martes|miercoles|jueves|viernes|sabado|domingo|junior|senior)\b/.test(origin + " " + destination))) return null;
+    const relativePlace = /^(?:aqui|aca|alli|alla|mi (?:casa|ubicacion|ciudad|trabajo)|casa|el trabajo|donde estoy|mi posicion|ese lugar|ahi|alli mismo)$/;
+    const validPlace = place => place.length >= 2 && place.length <= 160 &&
+      place.split(/\s+/).length <= 20 && /[a-z]/.test(place) &&
+      !/[;<>/=]/.test(place) && !relativePlace.test(place) &&
+      !/^\d/.test(place) && !/\b(?:minutos?|horas?|dias?|semanas?|meses|anos)\b/.test(place);
+    if (!validPlace(origin) || !validPlace(destination)) {
+      return { issue: "Necesito dos ciudades o municipios identificables, con sus nombres completos y el país si puede haber confusión." };
+    }
+    return { origin, destination, mode: straight ? "straight-line" : "driving", wantsTime: hasTravelTime };
+  }
+
+  async function requestJSON(url) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    let timer;
+    try {
+      return await Promise.race([
+        fetch(url.toString(), controller ? { signal: controller.signal } : {})
+          .then(response => {
+            if (!response.ok) throw new Error("distance-service-http");
+            return response.json();
+          }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            if (controller) controller.abort();
+            reject(new Error("distance-service-timeout"));
+          }, 8500);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function validCoordinates(coords) {
+    return Array.isArray(coords) && coords.length === 2 &&
+      coords.every(value => typeof value === "number" && Number.isFinite(value)) &&
+      Math.abs(coords[0]) <= 180 && Math.abs(coords[1]) <= 90;
+  }
+
+  function nameWords(value) {
+    return normalize(value)
+      .replace(/\bsantiago de cali\b/g, "cali")
+      .replace(/\bsanta\s*fe de bogota\b/g, "bogota")
+      .replace(/\bd\s*\.?\s*c\.?\b/g, " ")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/).filter(word => word && !/^(?:departamento|municipio|ciudad|distrito|capital|de|del|la|las|el|los)$/.test(word));
+  }
+
+  function countryNames(country) {
+    const code = String(country?.country_code || "").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) return [];
+    const names = [country.name].filter(Boolean);
+    if (typeof Intl.DisplayNames === "function") {
+      for (const locale of ["es", "en"]) {
+        try { names.push(new Intl.DisplayNames([locale], { type: "region" }).of(code)); } catch (_) { /* Usa el nombre del proveedor. */ }
+      }
+    }
+    names.push(code);
+    return names;
+  }
+
+  function candidate(feature) {
+    const props = feature && feature.properties;
+    if (!props || props.feature_type !== "place" || feature.geometry?.type !== "Point" ||
+        !validCoordinates(feature.geometry.coordinates)) return null;
+    const context = props.context || {};
+    const countries = countryNames(context.country);
+    if (!countries.length) return null;
+    const name = props.name_preferred || props.name;
+    if (typeof name !== "string" || !name.trim()) return null;
+    const region = String(context.region?.name || "").trim();
+    const label = [name, region, countries[0]].filter(Boolean)
+      .filter((part, index, parts) => parts.indexOf(part) === index).join(", ");
+    const aliases = [props.name, props.name_preferred, context.place?.name].filter(Boolean).map(nameWords);
+    const contextWords = new Set(nameWords([region, context.district?.name || "", ...countries].join(" ")));
+    return { id: String(props.mapbox_id || feature.id || label), label, aliases, contextWords, coordinates: feature.geometry.coordinates };
+  }
+
+  function matchesPlace(query, place) {
+    const words = nameWords(query);
+    return words.length > 0 && place.aliases.some(alias => alias.length > 0 &&
+      alias.every((word, index) => words[index] === word) &&
+      words.slice(alias.length).every(word => place.contextWords.has(word)));
+  }
+
+  async function resolvePlace(query, token) {
+    const url = new URL("https://api.mapbox.com/search/geocode/v6/forward");
+    url.search = new URLSearchParams({ q: query, language: "es", types: "place,country", autocomplete: "false", limit: "10", access_token: token }).toString();
+    const data = await requestJSON(url);
+    if (data?.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("distance-geocoding-invalid");
+    const queryWords = nameWords(query).join(" ");
+    if (data.features.some(feature => feature?.properties?.feature_type === "country" &&
+        [feature.properties.name, feature.properties.name_preferred].filter(Boolean).some(name => nameWords(name).join(" ") === queryWords))) {
+      return { place: null, options: [], isCountry: true };
+    }
+    const candidates = data.features.map(candidate).filter(Boolean).filter(place => matchesPlace(query, place));
+    const unique = [...new Map(candidates.map(place => [place.id, place])).values()];
+    return { place: unique.length === 1 ? unique[0] : null, options: unique.map(place => place.label) };
+  }
+
+  function straightKm(first, second) {
+    const rad = degrees => degrees * Math.PI / 180;
+    const deltaLat = rad(second[1] - first[1]);
+    const deltaLon = rad(second[0] - first[0]);
+    const h = Math.sin(deltaLat / 2) ** 2 + Math.cos(rad(first[1])) * Math.cos(rad(second[1])) * Math.sin(deltaLon / 2) ** 2;
+    return 6371.0088 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
+  }
+
+  const formatKm = distance => distance.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function durationText(seconds) {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return [hours ? `${hours} ${hours === 1 ? "hora" : "horas"}` : "", remainder ? `${remainder} ${remainder === 1 ? "minuto" : "minutos"}` : ""].filter(Boolean).join(" y ");
+  }
+
+  function comparisonLink(origin, destination) {
+    const url = new URL("https://www.google.com/maps/dir/");
+    url.search = new URLSearchParams({ api: "1", origin: `${origin.coordinates[1]},${origin.coordinates[0]}`, destination: `${destination.coordinates[1]},${destination.coordinates[0]}`, travelmode: "driving" }).toString();
+    return { title: "Comparar estos puntos en Google Maps", url: url.toString(), purpose: "comparison" };
+  }
+
+  return async function getDistanceAnswer(text) {
+    const request = parse(text);
+    if (!request) return null;
+    if (request.issue) return clarify(request.issue);
+    const token = typeof MAPBOX_TOKEN === "string" ? MAPBOX_TOKEN.trim() : "";
+    if (!token) return result("No puedo verificar la distancia porque el servicio de mapas no está configurado. No tengo una cifra comprobada para ese recorrido.", "unavailable");
+    try {
+      // Sin bbox, proximity ni geolocalización: ambos extremos vienen de la pregunta.
+      const resolvedOrigin = await resolvePlace(request.origin, token);
+      if (!resolvedOrigin.place) {
+        const choice = resolvedOrigin.isCountry ? `«${request.origin}» identifica un país: necesito la ciudad o municipio de salida.` : resolvedOrigin.options.length ? `Encontré varias coincidencias para el origen: ${resolvedOrigin.options.slice(0, 4).join("; ")}.` : `No pude identificar de forma inequívoca el origen «${request.origin}».`;
+        return clarify(choice);
+      }
+      const resolvedDestination = await resolvePlace(request.destination, token);
+      if (!resolvedDestination.place) {
+        const choice = resolvedDestination.isCountry ? `«${request.destination}» identifica un país: necesito la ciudad o municipio de llegada.` : resolvedDestination.options.length ? `Encontré varias coincidencias para el destino: ${resolvedDestination.options.slice(0, 4).join("; ")}.` : `No pude identificar de forma inequívoca el destino «${request.destination}».`;
+        return clarify(choice);
+      }
+      const origin = resolvedOrigin.place;
+      const destination = resolvedDestination.place;
+      if (origin.id === destination.id || straightKm(origin.coordinates, destination.coordinates) < 0.001) {
+        return clarify("Los dos nombres corresponden al mismo punto de referencia. Para una distancia dentro de la misma ciudad hacen falta direcciones concretas; este cálculo admite dos ciudades o municipios distintos.");
+      }
+      const checkedAt = new Date().toISOString();
+      const endpoints = { origin: origin.label, destination: destination.label };
+      if (request.mode === "straight-line") {
+        const distanceKm = straightKm(origin.coordinates, destination.coordinates);
+        return result(`Entre ${origin.label} y ${destination.label}, la distancia aproximada en línea recta es ${formatKm(distanceKm)} km. Calculada sobre la superficie terrestre entre los puntos de referencia de las dos localidades; no representa kilómetros por carretera ni el recorrido de un vuelo. Fuente de los puntos: Mapbox.`, "calculated", { ...endpoints, provider: "Mapbox Geocoding", method: "great-circle", distanceKm, checkedAt }, [{ title: "Mapbox: puntos geográficos usados en el cálculo", url: GEOCODING_DOCS }]);
+      }
+      const coordinates = `${origin.coordinates.join(",")};${destination.coordinates.join(",")}`;
+      const url = new URL(`https://api.mapbox.com/directions/v5/mapbox/driving/${coordinates}`);
+      url.search = new URLSearchParams({ access_token: token, alternatives: "false", overview: "false", steps: "false" }).toString();
+      const data = await requestJSON(url);
+      const route = data?.routes?.[0];
+      if (data?.code !== "Ok" || !Array.isArray(data.routes) || !route || typeof route.distance !== "number" || !Number.isFinite(route.distance) || route.distance <= 0) {
+        return result(`No pude verificar una ruta por carretera entre ${origin.label} y ${destination.label}. El servicio no devolvió una distancia válida; no tengo una cifra comprobada para ese recorrido.`, "unavailable", endpoints);
+      }
+      if (!Array.isArray(data.waypoints) || data.waypoints.length !== 2 || data.waypoints.some(point => !validCoordinates(point?.location))) throw new Error("distance-route-points-invalid");
+      if (straightKm(origin.coordinates, data.waypoints[0].location) > 5 ||
+          straightKm(destination.coordinates, data.waypoints[1].location) > 5) throw new Error("distance-route-points-too-far");
+      const distanceKm = route.distance / 1000;
+      // Rechaza una respuesta incoherente: una carretera no puede ser sensiblemente
+      // más corta que la separación entre los extremos ajustados a la vía.
+      const directKm = straightKm(data.waypoints[0].location, data.waypoints[1].location);
+      if (distanceKm + Math.max(0.05, directKm * 0.01) < directKm) throw new Error("distance-route-inconsistent");
+      let answer = `De ${origin.label} a ${destination.label}, Mapbox devuelve ${formatKm(distanceKm)} km por carretera en carro, entre los puntos de referencia de ambas localidades.`;
+      const validDuration = typeof route.duration === "number" && Number.isFinite(route.duration) && route.duration > 0;
+      if (request.wantsTime) {
+        answer += validDuration ? ` Tiempo estimado de conducción: ${durationText(route.duration)}; esta consulta no verifica tráfico en tiempo real ni incluye paradas.` : " El servicio no devolvió un tiempo de viaje válido; no puedo confirmar cuánto se tarda.";
+      }
+      answer += " El kilometraje puede cambiar con las direcciones exactas y la ruta elegida. Fuente del cálculo: Mapbox Directions; el enlace de Google Maps permite comparar los mismos puntos.";
+      return result(answer, "calculated", { ...endpoints, provider: "Mapbox Directions", method: "driving", distanceKm, ...(request.wantsTime && validDuration ? { durationSeconds: route.duration } : {}), checkedAt }, [{ title: "Mapbox Directions: proveedor del cálculo", url: DIRECTIONS_DOCS }, comparisonLink(origin, destination)]);
+    } catch (_) {
+      // No exponer URLs, tokens ni errores de proveedores; no sustituir un fallo
+      // de mapas por una respuesta generada que podría inventar kilómetros.
+      return result("No pude consultar o validar el servicio de mapas en este momento. No tengo una distancia comprobada. Puedes repetir la pregunta completa para reintentar.", "unavailable");
+    }
+  };
+})();
+
+
+async function sendMessage(options = {}) {
   const text = $("command").value.trim();
 
   if (!text || busy || initializing) return;
+  const knowledgeInput = normalizeKnowledgeInput(options.input);
+  const requestKnowledgeContext = pendingKnowledgeContext;
+  pendingKnowledgeContext = null;
   const directCommand = resolveDirectCommand(text);
 
   if (directCommand) {
@@ -3349,6 +3711,22 @@ async function sendMessage() {
       return;
     }
 
+/* DISTANCIAS ENTRE DOS LUGARES · RESULTADO DEL SERVICIO DE MAPAS */
+    const distanceResult = await getDistanceAnswer(text);
+    if (distanceResult) {
+      pendingTrafficOrigin = null;
+      addMessage("assistant", distanceResult.answer);
+      showKnowledgeDetails(distanceResult);
+      setState("J.E.M.A. LISTO");
+      speak(distanceResult.answer);
+      try {
+        await api("memory_save", { messages: conversation.slice(-2) });
+      } catch (error) {
+        console.warn("No se pudo guardar la consulta de distancia:", error);
+      }
+      return;
+    }
+
 /* CONSULTA DE TRÁFICO */
 if (pendingTrafficOrigin) {
 
@@ -3424,7 +3802,7 @@ if (asksTraffic) {
   return;
 }
     /* CONSULTAR CLIMA ANTES DE ENVIAR A GROQ */
-    const weatherAnswer = await getWeatherAnswer(text);
+    const weatherAnswer = isLocalWeatherQuestion(text) ? await getWeatherAnswer(text) : null;
 
     if (weatherAnswer) {
       addMessage("assistant", weatherAnswer);
@@ -3522,9 +3900,17 @@ if (asksTraffic) {
     ];
 
     /* CONSULTAR GROQ */
+    setState("CONSULTANDO INFORMACIÓN...");
     const result = await api("chat", {
-      messages
+      messages,
+      input: knowledgeInput,
+      clientCapabilities: { distanceCalculator: true },
+      knowledgeContext: requestKnowledgeContext
     });
+
+    if (result.revision !== "CONSULTAS 1") {
+      throw new Error("El servicio de búsqueda todavía no tiene la actualización CONSULTAS 1. Hay que actualizar el Worker de Cloudflare.");
+    }
 
     const answer =
       result.reply ||
@@ -3539,8 +3925,11 @@ if (asksTraffic) {
       );
     }
 
-    /* MOSTRAR RESPUESTA */
+    /* MOSTRAR RESPUESTA Y FUENTES OBTENIDAS POR EL SERVIDOR */
+    pendingKnowledgeContext = result.knowledgeContext && typeof result.knowledgeContext === "object"
+      ? result.knowledgeContext : null;
     addMessage("assistant", answer);
+    showKnowledgeDetails(result);
     setState("J.E.M.A. LISTO");
     speak(answer);
 
@@ -3823,6 +4212,10 @@ function startRecognitionNow() {
     }
     if (!result) return;
     const alternatives = Array.from(result).map(item => String(item.transcript || "").trim()).filter(Boolean);
+    const voiceAlternatives = Array.from(result).slice(0, 3).map(item => ({
+      transcript: String(item.transcript || "").trim(),
+      confidence: typeof item.confidence === "number" && Number.isFinite(item.confidence) ? item.confidence : null
+    }));
     const spokenText = (alternatives.find(isWakeTranscript) || alternatives[0] || "").trim();
     if (!spokenText) return;
     session.accepted = true;
@@ -3869,7 +4262,7 @@ function startRecognitionNow() {
         await spoken;
       } else {
         $("command").value = spokenText;
-        await sendMessage();
+        await sendMessage({ input: { kind: "voice", alternatives: voiceAlternatives } });
         $("command").blur();
       }
     }).catch(error => console.error("Error procesando la orden:", error)).finally(() => {
@@ -4284,6 +4677,7 @@ $("remember").addEventListener("click", () => {
 $("clear").addEventListener("click",() => {
   if (!confirm("¿Deseas limpiar la conversación visible?")) return;
   conversation = [];
+  pendingKnowledgeContext = null;
   localStorage.removeItem(HISTORY_KEY);
   $("chat").innerHTML = "";
   addMessage("assistant","Conversación limpia. ¿En qué puedo ayudarte?",false);
@@ -4292,6 +4686,7 @@ $("clear").addEventListener("click",() => {
 $("forgetLocal").addEventListener("click",() => {
   if (!confirm("¿Borrar el historial local de este navegador?")) return;
   conversation = [];
+  pendingKnowledgeContext = null;
   localStorage.removeItem(HISTORY_KEY);
   $("chat").innerHTML = "";
   addMessage("assistant","Historial local eliminado.",false);
