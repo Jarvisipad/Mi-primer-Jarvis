@@ -1926,7 +1926,7 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3</strong>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.1</strong>
         <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca ACTIVAR MANOS LIBRES. Primero escucharás una confirmación de voz.</div>
       </div>
     </div>
@@ -2014,7 +2014,7 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
     <div class="status-line" id="memoryStatus">◈ Memoria: pendiente</div>
     <div class="status-line" id="voiceStatus" role="status">◈ Micrófono: disponible</div>
     <div class="status-line" id="speechStatus" role="status">◈ Voz: lista</div>
-    <div style="color:#78a9c2;font-size:11px">Voz y escucha · VOZ 3 · 29/11/2026</div>
+    <div style="color:#78a9c2;font-size:11px">Voz y escucha · VOZ 3.1 · 29/11/2026</div>
     <div class="section-title" style="margin-top:25px">INFORMACIÓN</div>
     <div style="color:#78a9c2;font-size:12px;line-height:2">
       <div>Dispositivo: iPad</div>
@@ -3597,6 +3597,9 @@ let recognitionStartPending = false;
 let voiceCommandPending = false;
 let restartTimer = null;
 let foregroundResumeTimer = null;
+let hasCapturedMicrophone = false;
+let foregroundFastRetryPending = false;
+const FOREGROUND_CAPTURE_WAIT_MS = 4000;
 let activeRecognitionSession = null;
 let recognitionFailures = 0;
 let handsFreeNeedsTap = false;
@@ -3661,6 +3664,7 @@ function closeRecognitionSession(session, abort = false, restart = true) {
   session.closed = true;
   clearTimeout(session.startTimer);
   clearTimeout(session.captureTimer);
+  clearTimeout(session.foregroundTimer);
   clearTimeout(session.endTimer);
   for (const name of ["onstart", "onaudiostart", "onaudioend", "onresult", "onerror", "onend"]) {
     session.engine[name] = null;
@@ -3699,7 +3703,7 @@ function recognitionFailed(session, code) {
     return;
   }
   microphoneStatus(code === "no-speech" ? "preparando siguiente escucha" : "recuperando conexión...");
-  scheduleHandsFreeRestart(code === "no-speech" ? 700 : 1400);
+  scheduleHandsFreeRestart(code === "foreground-timeout" ? 350 : code === "no-speech" ? 700 : 1400);
 }
 
 // Primero se deja terminar la frase. stop/abort solo son respaldos con plazo.
@@ -3766,9 +3770,11 @@ function startRecognitionNow() {
   engine.maxAlternatives = 3;
   const session = {
     engine, closed: false, accepted: false, audioStarted: false, everCaptured: false,
-    startTimer: null, captureTimer: null, endTimer: null, resolveClosed: null
+    startTimer: null, captureTimer: null, foregroundTimer: null, endTimer: null, resolveClosed: null
   };
   session.whenClosed = new Promise(resolve => { session.resolveClosed = resolve; });
+  const fastForegroundAttempt = foregroundFastRetryPending;
+  foregroundFastRetryPending = false;
   activeRecognitionSession = session;
   recognition = engine;
   recognitionStartPending = true;
@@ -3793,6 +3799,8 @@ function startRecognitionNow() {
     }
     clearTimeout(session.startTimer);
     clearTimeout(session.captureTimer);
+    clearTimeout(session.foregroundTimer);
+    hasCapturedMicrophone = true;
     recognitionStartPending = false;
     recognitionRunning = true;
     session.audioStarted = true;
@@ -3818,6 +3826,7 @@ function startRecognitionNow() {
     const spokenText = (alternatives.find(isWakeTranscript) || alternatives[0] || "").trim();
     if (!spokenText) return;
     session.accepted = true;
+    clearTimeout(session.foregroundTimer);
     recognitionFailures = 0;
     voiceCommandPending = true;
     const turn = ++voiceTurnId;
@@ -3885,6 +3894,15 @@ function startRecognitionNow() {
     }
   };
   session.startTimer = setTimeout(() => recognitionFailed(session, "start-timeout"), 12000);
+  if (fastForegroundAttempt) {
+    // Un solo reintento anticipado al volver. Si el siguiente arranque es lento,
+    // conserva los plazos completos de 12/10 s: no repetir abortos breves.
+    session.foregroundTimer = setTimeout(() => {
+      if (!current() || session.everCaptured || session.accepted || document.hidden || pageWasAway) return;
+      if (!handsFreeMode || handsFreeNeedsTap || voiceCommandPending || busy || responseSpeaking) return;
+      recognitionFailed(session, "foreground-timeout");
+    }, FOREGROUND_CAPTURE_WAIT_MS);
+  }
   try { engine.start(); } catch (error) {
     console.warn("No se pudo iniciar el reconocimiento:", error);
     recognitionFailed(session, error.name === "NotAllowedError" ? "not-allowed" : "start-failed");
@@ -3959,6 +3977,8 @@ function activateHandsFreeFromTap() {
   saveHandsFreePreference(true);
   clearTimeout(restartTimer);
   clearTimeout(foregroundResumeTimer);
+  foregroundResumeTimer = null;
+  foregroundFastRetryPending = false;
   if (voiceNeedsActivation() || speechNeedsTap) {
     // La primera voz sale directamente de este toque, antes de abrir el micrófono.
     prepareSpeechFromGesture();
@@ -3974,8 +3994,10 @@ function deactivateHandsFree() {
   voiceTurnId += 1;
   voiceCommandPending = false;
   handsFreeNeedsTap = false;
+  foregroundFastRetryPending = false;
   clearTimeout(restartTimer);
   clearTimeout(foregroundResumeTimer);
+  foregroundResumeTimer = null;
   closeRecognitionSession(activeRecognitionSession, true, false);
   updateHandsFreeButton();
   microphoneStatus("desactivado");
@@ -3985,10 +4007,12 @@ function deactivateHandsFree() {
 function pauseVoiceForBackground() {
   if (pageWasAway) return;
   pageWasAway = true;
+  foregroundFastRetryPending = false;
   voiceTurnId += 1;
   voiceCommandPending = false;
   clearTimeout(restartTimer);
   clearTimeout(foregroundResumeTimer);
+  foregroundResumeTimer = null;
   closeRecognitionSession(activeRecognitionSession, true, false);
   if (activeSpeechJob) activeSpeechJob.finish("background", true);
   if (handsFreeMode) microphoneStatus("pausado mientras usas otra aplicación");
@@ -3996,6 +4020,7 @@ function pauseVoiceForBackground() {
 
 function resumeHandsFreeAfterForeground() {
   if (document.hidden) return;
+  const returnedFromBackground = pageWasAway;
   pageWasAway = false;
   if (!handsFreeMode) return;
   if (voiceNeedsActivation()) {
@@ -4008,9 +4033,14 @@ function resumeHandsFreeAfterForeground() {
     updateHandsFreeButton();
     return;
   }
+  if (returnedFromBackground && hasCapturedMicrophone) {
+    foregroundFastRetryPending = true;
+  }
   // focus también se emite al usar controles; no interrumpir una sesión sana.
   if (activeRecognitionSession || responseSpeaking) return;
-  clearTimeout(foregroundResumeTimer);
+  // Los eventos focus/pageshow sucesivos no deben aplazar un regreso ya programado.
+  if (foregroundResumeTimer !== null) return;
+  microphoneStatus("recuperando escucha al regresar...");
   foregroundResumeTimer = setTimeout(() => {
     foregroundResumeTimer = null;
     scheduleHandsFreeRestart(100);
