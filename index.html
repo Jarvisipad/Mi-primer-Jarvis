@@ -2015,7 +2015,7 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
     <div class="status-line" id="voiceStatus" role="status">◈ Micrófono: disponible</div>
     <div class="status-line" id="speechStatus" role="status">◈ Voz: lista</div>
     <div class="status-line" id="knowledgeStatus" role="status">◈ Consultas: comprobando el servidor...</div>
-    <div style="color:#78a9c2;font-size:11px">Voz y escucha · VOZ 3.1 · CONSULTAS 1.3</div>
+    <div style="color:#78a9c2;font-size:11px">Voz y escucha · RESPUESTAS NATURALES · ACCESO OPCIONAL</div>
     <div class="section-title" style="margin-top:25px">INFORMACIÓN</div>
     <div style="color:#78a9c2;font-size:12px;line-height:2">
       <div>Dispositivo: iPad</div>
@@ -2040,6 +2040,9 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
     <button class="secondary" id="forgetLocal" style="width:100%">
       BORRAR CHAT LOCAL
     </button>
+    <button class="secondary" id="forgetDevice" style="width:100%;margin-top:8px">
+      OLVIDAR ACCESO EN ESTE DISPOSITIVO
+    </button>
   </aside>
 
 </main>
@@ -2055,6 +2058,7 @@ const USER_ID = "jarvis-primary-user";
 const MAPBOX_TOKEN = "pk.eyJ1IjoiZW1pcm9oMjkiLCJhIjoiY213aXQ0MWUyMTF2NDJ6cHBjd3dncjU5aCJ9.lu1yMbDx2GyHYZPYfs21Vg";  
 const VAPID_PUBLIC_KEY = "BPboxdh3jYEC8A-IvqcbaYjFnkl81oN1IDyyD4LWAUIFxtNrNzWRQGq5BdyN1dDqHot5rYrD6ZntFVg9dlL4At8";
 const PASSWORD_KEY = "jarvisSessionPassword";
+const REMEMBERED_PASSWORD_KEY = "jemaRememberedDevicePassword";
 const HISTORY_KEY = "jarvisConversationV2";
 const MORNING_WEATHER_KEY = "jarvisMorningWeatherDate";
 /* REGISTRO DEL SERVICE WORKER */
@@ -2182,12 +2186,29 @@ setInterval(updateClock, 1000);
 updateClock();
 
 function getPassword() {
+  // La contraseña del Worker nunca se publica dentro del HTML.
+  // Un dispositivo puede recordarla solo despues de una autorizacion explicita.
   let password = sessionStorage.getItem(PASSWORD_KEY);
   if (!password) {
-    password = prompt("Introduce tu contraseña de JARVIS:");
-    if (password) sessionStorage.setItem(PASSWORD_KEY,password);
+    try { password = localStorage.getItem(REMEMBERED_PASSWORD_KEY); }
+    catch (error) { console.warn("Almacenamiento persistente no disponible", error); }
+  }
+  if (!password) {
+    password = prompt("Introduce la contraseña de J.E.M.A. (solo la primera vez en este dispositivo):");
+    if (!password) return null;
+    try { sessionStorage.setItem(PASSWORD_KEY, password); } catch (error) {}
+    const remember = confirm("¿Recordar el acceso en este dispositivo?\n\nNo volverá a pedir la contraseña al abrir J.E.M.A.\n\nActívalo solo en un dispositivo personal: la credencial queda almacenada en este navegador.");
+    if (remember) {
+      try { localStorage.setItem(REMEMBERED_PASSWORD_KEY, password); }
+      catch (error) { alert("Este navegador no permite recordar el acceso."); }
+    }
   }
   return password;
+}
+function forgetRememberedDevice() {
+  try { sessionStorage.removeItem(PASSWORD_KEY); } catch (error) {}
+  try { localStorage.removeItem(REMEMBERED_PASSWORD_KEY); } catch (error) {}
+  alert("Acceso olvidado en este dispositivo. Se pedirá la contraseña cuando J.E.M.A. necesite conectar con Cloudflare.");
 }
 
 function addMessage(role, content, save = true) {
@@ -2249,9 +2270,13 @@ async function api(action, extra = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(
-      data.error || data.message || "Error de conexión: " + response.status
-    );
+    if (response.status === 401 || response.status === 403) {
+      // Una credencial revocada no debe provocar errores repetidos en silencio.
+      try { sessionStorage.removeItem(PASSWORD_KEY); } catch (error) {}
+      try { localStorage.removeItem(REMEMBERED_PASSWORD_KEY); } catch (error) {}
+      throw new Error("Acceso no autorizado. La contraseña guardada se eliminó; vuelve a introducirla en el próximo intento.");
+    }
+    throw new Error(data.error || data.message || "Error de conexión: " + response.status);
   }
 
   if (data.error) throw new Error(data.error);
@@ -4556,8 +4581,25 @@ function chooseSpanishVoice(synth) {
     || voices[0];
 }
 
+/* La respuesta completa queda en pantalla; solo limpiamos lo que se pronuncia. */
+function prepareSpokenAnswer(text) {
+  const raw = String(text || "").trim();
+  const route = raw.match(/^De\s+(.+?)\s+a\s+(.+?),\s*Mapbox\s+devuelve\s+([\d.,]+)\s*km\b/i);
+  if (route) {
+    const city = place => place.split(",")[0].trim().replace(/^Santiago de Cali$/i, "Cali");
+    const distance = route[3].replace(/,0+$/, "").replace(/\.0+$/, "");
+    return "La distancia por carretera entre " + city(route[1]) + " y " + city(route[2]) + " es de aproximadamente " + distance + " kilómetros.";
+  }
+  return raw
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, "")
+    .replace(/(?:^|\n)\s*(?:Fuentes?|Referencias?|Enlaces?)(?: del cálculo)?\s*:[^\n]*/gim, "")
+    .replace(/\bFuente del cálculo\s*:[\s\S]*$/i, "")
+    .replace(/\bEl enlace de Google Maps permite comparar[^.]*\.?/gi, "")
+    .replace(/\s+/g, " ").trim();
+}
 function speak(text, onFinished = null) {
-  const cleanText = String(text || "").replace(/\*\*(.*?)\*\*/g, "$1")
+  const cleanText = prepareSpokenAnswer(text).replace(/\*\*(.*?)\*\*/g, "$1")
     .replace(/\*(.*?)\*/g, "$1").replace(/^\s*[-*]\s+/gm, "")
     .replace(/^#+\s*/gm, "").replace(/`/g, "").replace(/\n+/g, ". ").trim();
   if (activeSpeechJob) activeSpeechJob.finish("replaced", true);
@@ -4892,6 +4934,7 @@ $("showAll").addEventListener("click", () => {
 
 /* CARGA INICIAL */
 loadTasks("all");
+document.getElementById("forgetDevice")?.addEventListener("click", forgetRememberedDevice);
 </script>
 </body>
 </html>
