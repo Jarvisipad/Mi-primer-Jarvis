@@ -1837,6 +1837,33 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
 }
 @media(prefers-reduced-motion:reduce){.panel::after{display:none}}
 
+/* J.E.M.A. ESTUDIO VISUAL */
+.jema-visual-panel {border:1px solid #176d91;background:linear-gradient(145deg,rgba(4,23,43,.96),rgba(5,35,45,.94));}
+.jema-visual-panel [hidden] {display:none!important;}
+.jema-visual-desc,.jema-image-muted {font-size:12px;line-height:1.55;color:#8bbfd1;}
+.jema-visual-fields {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;}
+.jema-visual-panel label {display:block;font-size:11px;letter-spacing:.05em;color:#8de7f7;margin:9px 0 6px;}
+.jema-visual-panel textarea,.jema-visual-panel select,.jema-visual-panel input[type=file] {width:100%;border:1px solid #24688a;border-radius:10px;padding:10px 12px;background:#031522;color:#edfcff;}
+.jema-visual-panel textarea {resize:vertical;min-height:98px;font:inherit;font-size:13px;line-height:1.5;}
+.jema-visual-panel textarea:focus,.jema-visual-panel select:focus,.jema-visual-panel input:focus {outline:2px solid #4de8d1;outline-offset:2px;}
+.jema-visual-panel input[type=file] {font-size:12px;}
+.jema-visual-actions {display:flex;gap:9px;flex-wrap:wrap;margin:12px 0;}
+.jema-visual-actions button {flex:1 1 auto;}
+.jema-visual-reference {display:flex;align-items:center;gap:14px;margin-top:10px;min-height:68px;padding:10px;border-radius:10px;border:1px dashed #1d6c82;background:#041c2a;}
+.jema-visual-reference img {width:82px;height:82px;object-fit:cover;border-radius:8px;border:1px solid #3c94a7;}
+.jema-visual-preview {margin-top:12px;background:radial-gradient(circle at 50% 40%,#102e3c,#020913);border-radius:12px;min-height:180px;display:flex;align-items:center;justify-content:center;border:1px solid #1a6077;overflow:hidden;}
+.jema-visual-preview img {display:block;max-width:100%;max-height:650px;object-fit:contain;}
+.jema-visual-feedback {padding:9px 11px;background:#071f2f;border-left:3px solid #42eaff;border-radius:4px;font-size:12px;color:#c4eef3;line-height:1.5;}
+.jema-visual-feedback[data-kind=error] {border-left-color:#ff9e8e;color:#ffd7ce;}
+.jema-visual-feedback[data-kind=success] {border-left-color:#62e8af;color:#d2ffe8;}
+.jema-image-gallery {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;}
+.jema-image-gallery-item {border:1px solid #235977;border-radius:11px;overflow:hidden;background:#031726;min-width:0;}
+.jema-image-gallery-item img {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;}
+.jema-image-gallery-caption {font-size:11px;color:#bfdfeb;line-height:1.4;padding:9px;max-height:60px;overflow:hidden;}
+.jema-image-gallery-actions {display:flex;gap:6px;padding:0 9px 9px;}
+.jema-image-gallery-actions button {font-size:11px;padding:8px 6px;flex:1;}
+@media(max-width:650px) {.jema-visual-fields,.jema-image-gallery {grid-template-columns:1fr;} .jema-visual-actions button{width:100%;} }
+
 </style>
   <link rel="manifest" href="./manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1863,6 +1890,7 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
     <div class="section-title">CENTRO DE CONTROL</div>
     <button class="menu-item active" type="button" onclick="document.getElementById('chat').scrollIntoView({behavior:'smooth',block:'center'})">◈ Chat inteligente</button>
     <button class="menu-item" type="button" onclick="document.getElementById('voice').click()">◉ Voz natural · ACTIVAR</button>
+    <button class="menu-item" id="jemaOpenImages" type="button">✦ Estudio visual · IMÁGENES</button>
 <button class="menu-item secondary" type="button"
   style="width:100%;text-align:left"
   onclick="document.getElementById('memoryPanel').scrollIntoView({behavior:'smooth', block:'start'})">
@@ -1930,6 +1958,50 @@ footer{color:#80b4cc;text-shadow:0 0 10px #008cff66}
         <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca ACTIVAR MANOS LIBRES. Primero escucharás una confirmación de voz.</div>
       </div>
     </div>
+    <section class="panel chat-panel jema-visual-panel" id="jemaImagesPanel" style="margin-top:15px" aria-label="Estudio Visual de J.E.M.A.">
+      <div class="section-title">✦ J.E.M.A. · ESTUDIO VISUAL</div>
+      <div class="jema-visual-desc">Crea imágenes desde una descripción o adjunta una fotografía para transformarla. Las imágenes de tu galería se guardan solo en este dispositivo.</div>
+      <label for="jemaImagePrompt">¿Qué imagen quieres crear o cómo quieres editar la foto?</label>
+      <textarea id="jemaImagePrompt" maxlength="1200" placeholder="Ejemplo: recrea esta foto con un fondo de ciudad futurista al atardecer, conservando las personas."></textarea>
+      <div class="jema-visual-fields">
+        <div><label for="jemaImageStyle">Estilo visual</label>
+          <select id="jemaImageStyle">
+            <option value="natural">Natural / libre</option><option value="fotografico">Fotográfico</option>
+            <option value="cinematografico">Cinematográfico</option><option value="ilustracion">Ilustración</option>
+            <option value="acuarela">Acuarela</option><option value="anime">Anime</option>
+          </select>
+        </div>
+        <div><label for="jemaImageFormat">Formato</label>
+          <select id="jemaImageFormat"><option value="cuadrada">Cuadrado</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select>
+        </div>
+      </div>
+      <label for="jemaImageFile">Fotografía de referencia (opcional)</label>
+      <input id="jemaImageFile" type="file" accept="image/*" aria-describedby="jemaImageReferenceText">
+      <div class="jema-visual-reference">
+        <img id="jemaImageReferencePreview" alt="Fotografía elegida para editar" hidden>
+        <div style="flex:1;min-width:0">
+          <div class="jema-visual-desc" id="jemaImageReferenceText">Sin fotografía de referencia (creación desde texto).</div>
+          <button class="secondary" id="jemaImageRemoveReference" type="button" disabled style="margin-top:6px">Quitar foto</button>
+        </div>
+      </div>
+      <div class="jema-visual-actions"><button id="jemaImageGenerate" type="button">✦ CREAR / RECREAR IMAGEN</button></div>
+      <div class="jema-visual-feedback" id="jemaImageMessage" role="status" aria-live="polite">Describe una imagen o selecciona una fotografía para comenzar.</div>
+      <div class="jema-visual-desc" id="jemaImageQuota" style="margin-top:7px">Límite diario: pulsa Estudio Visual para consultar el estado.</div>
+      <div class="jema-visual-preview">
+        <div id="jemaImageResultEmpty" class="jema-image-muted" style="padding:20px;text-align:center">Aquí aparecerá tu imagen creada por J.E.M.A.</div>
+        <img id="jemaImageResult" alt="Imagen generada por J.E.M.A." hidden>
+      </div>
+      <div class="jema-visual-actions">
+        <button class="secondary" id="jemaImageSave" type="button" disabled>↓ DESCARGAR</button>
+        <button class="secondary" id="jemaImageEditResult" type="button" disabled>✎ EDITAR RESULTADO</button>
+      </div>
+      <div class="section-title" style="margin-top:22px">GALERÍA DE ESTE DISPOSITIVO</div>
+      <div class="jema-visual-desc">Hasta ocho imágenes recientes. Si utilizas otro iPad o computador, no aparecerán automáticamente allí.</div>
+      <div class="jema-image-gallery" id="jemaImageGallery" aria-live="polite"></div>
+      <button type="button" class="secondary" id="jemaImageClearGallery" style="margin-top:12px">BORRAR GALERÍA LOCAL</button>
+      <div class="jema-visual-desc" style="margin-top:10px">Para editar personas o restaurar fotos, el resultado es una recreación de IA y puede modificar detalles de la imagen original. Las fotografías de referencia se preparan en tu dispositivo y no se guardan en D1.</div>
+    </section>
+
    <div class="panel chat-panel" id="agendaPanel" style="margin-top:15px">
     <div class="section-title">◷ AGENDA Y TAREAS</div>
     <div style="color:#83b9d1;font-size:12px;margin-bottom:15px">
@@ -3682,6 +3754,26 @@ async function sendMessage(options = {}) {
   const knowledgeInput = normalizeKnowledgeInput(options.input);
   const requestKnowledgeContext = pendingKnowledgeContext;
   pendingKnowledgeContext = null;
+  // La orden de crear/editar imágenes se resuelve en el Estudio Visual,
+  // antes de llamar al cerebro de texto. También funciona si fue dictada.
+  const imageCommand = jemaImageIntent(text);
+  if (imageCommand) {
+    $("command").value = "";
+    addMessage("user", text);
+    $("jemaImagePrompt").value = imageCommand.prompt;
+    jemaImageOpenPanel();
+    if (imageCommand.requiresReference && !jemaImageReference) {
+      const answer = "Para recrear esa fotografía, primero selecciónala en el Estudio Visual.";
+      addMessage("assistant", answer);
+      speak(answer);
+      return;
+    }
+    busy = true;
+    $("send").disabled = true;
+    try { await jemaImageRun(imageCommand.prompt,true); }
+    finally { busy = false; $("send").disabled = false; }
+    return;
+  }
   const directCommand = resolveDirectCommand(text);
 
   if (directCommand) {
@@ -4935,6 +5027,247 @@ $("showAll").addEventListener("click", () => {
 /* CARGA INICIAL */
 loadTasks("all");
 document.getElementById("forgetDevice")?.addEventListener("click", forgetRememberedDevice);
+
+/* ===== J.E.M.A. ESTUDIO VISUAL 1.0 =====
+   Panel de creacion, edicion y galeria LOCAL (IndexedDB).
+   El archivo de referencia se comprime antes de enviarse al Worker.
+   Las imagenes no se guardan en D1 ni en una nube por este modulo.
+*/
+let jemaImageBusy = false;
+let jemaImageReference = null;
+let jemaImageLastResult = null;
+let jemaImageSessionGallery = [];
+const JEMA_IMAGE_MAX_GALLERY = 8;
+
+function jemaImageMessage(text, kind = "info") {
+  const status = $("jemaImageMessage");
+  if (!status) return;
+  status.textContent = String(text || "");
+  status.dataset.kind = kind;
+}
+function jemaImageNormalize(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+function jemaImageIntent(text) {
+  const stripped = String(text || "").trim()
+    .replace(/^(?:(?:oye|hola)\s+)?(?:jema|gema|yema|jarvis)[\s,:;.]+/i, "")
+    .replace(/^(?:por favor\s+|puedes\s+|podrias\s+|me puedes\s+|quiero que\s+)+/i, "").trim();
+  const normalized = jemaImageNormalize(stripped);
+  const create = /^(?:crea|creame|generame|genera|dibuja|dibujame|haz|hazme|disena|disename)\s+(?:(?:por favor|para mi|me)\s+)?(?:un|una)?\s*(?:imagen|foto|fotografia|dibujo|ilustracion|retrato|poster|paisaje)\b/.test(normalized);
+  const edit = /^(?:recrea|recreame|edita|editame|modifica|modificame|transforma|transformame|restaura|restaurame|mejora|mejorame)\s+(?:(?:esta|este|mi|la|el|una|un)\s+)?(?:imagen|foto|fotografia|retrato|dibujo)\b/.test(normalized);
+  if (!create && !edit) return null;
+  return {prompt:stripped,requiresReference:edit};
+}
+function jemaImageRenderReference() {
+  const image = $("jemaImageReferencePreview");
+  const label = $("jemaImageReferenceText");
+  if (!image || !label) return;
+  image.hidden = !jemaImageReference;
+  if (jemaImageReference) image.src = jemaImageReference;
+  else image.removeAttribute("src");
+  label.textContent = jemaImageReference ? "Fotografía de referencia preparada para editar." : "Sin fotografía de referencia (creación desde texto).";
+  $("jemaImageRemoveReference").disabled = !jemaImageReference;
+}
+function jemaImageConvertToJpeg(source) {
+  return new Promise((resolve,reject) => {
+    const img = new Image();
+    const objectUrl = typeof source === "string" ? null : URL.createObjectURL(source);
+    const cleanup = () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    img.onload = () => {
+      try {
+        const scale = Math.min(1,480 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1,Math.round(img.naturalWidth * scale));
+        const h = Math.max(1,Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d", {alpha:false});
+        if (!ctx) throw new Error("No se pudo preparar la foto en este navegador.");
+        ctx.fillStyle = "#ffffff";ctx.fillRect(0,0,w,h);
+        ctx.drawImage(img,0,0,w,h);
+        const converted = canvas.toDataURL("image/jpeg", 0.83);
+        if (!/^data:image\/jpeg;base64,/.test(converted) || converted.length > 1300000) throw new Error("La foto es demasiado grande para enviarla.");
+        resolve(converted);
+      } catch(e) { reject(e); }
+      finally { cleanup(); }
+    };
+    img.onerror = () => {cleanup(); reject(new Error("No pude abrir esta foto. Prueba con JPG o PNG."));};
+    img.src = objectUrl || source;
+  });
+}
+async function jemaImageAttachFile(file) {
+  if (!file) return;
+  if (file.size > 12000000) throw new Error("Selecciona una imagen de menos de 12 MB.");
+  if (file.type && !/^image\//.test(file.type)) throw new Error("Solo puedes adjuntar imágenes.");
+  const compressed = await jemaImageConvertToJpeg(file);
+  jemaImageReference = compressed;
+  jemaImageRenderReference();
+  jemaImageMessage("Imagen de referencia lista. Describe qué deseas cambiar.");
+}
+async function jemaImageOpenGallery() {
+  if (!("indexedDB" in window)) throw new Error("IndexedDB no disponible");
+  return new Promise((resolve,reject) => {
+    const request = indexedDB.open("jemaImagesLocalV1",1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("images")) request.result.createObjectStore("images",{keyPath:"id"});
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(new Error("Almacenamiento local no disponible"));
+    request.onblocked = () => reject(new Error("La galería está abierta en otra pestaña"));
+  });
+}
+async function jemaImageGalleryAll() {
+  const db = await jemaImageOpenGallery();
+  try {
+    return await new Promise((resolve,reject) => {
+      const req = db.transaction("images","readonly").objectStore("images").getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(new Error("No se pudo leer la galería"));
+    });
+  } finally { db.close(); }
+}
+async function jemaImageGalleryWrite(item, removals = []) {
+  const db = await jemaImageOpenGallery();
+  try {
+    await new Promise((resolve,reject) => {
+      const tx = db.transaction("images","readwrite");
+      const store = tx.objectStore("images");
+      if (item) store.put(item);
+      for (const id of removals) store.delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(new Error("No se pudo guardar la galería"));
+      tx.onabort = () => reject(new Error("No se pudo guardar la galería"));
+    });
+  } finally { db.close(); }
+}
+function jemaImageDownload(imageData, filename) {
+  const link = document.createElement("a");
+  link.href = imageData;
+  link.download = filename || "jema-imagen.jpg";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+function jemaImageFilename(dataUrl, id) {
+  const ext = dataUrl.startsWith("data:image/png") ? "png" : dataUrl.startsWith("data:image/webp") ? "webp" : "jpg";
+  return "JEMA-" + (id || new Date().toISOString().replace(/[:.]/g,"-")) + "." + ext;
+}
+async function jemaImageUseAsReference(dataUrl) {
+  jemaImageReference = await jemaImageConvertToJpeg(dataUrl);
+  jemaImageRenderReference();
+  $("jemaImagesPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  $("jemaImagePrompt").focus();
+  jemaImageMessage("Resultado preparado como referencia. Escribe los cambios que quieres hacer.");
+}
+function jemaImageDisplayGallery(items) {
+  const container = $("jemaImageGallery");
+  container.replaceChildren();
+  if (!items.length) {
+    const blank = document.createElement("p");blank.className="jema-image-muted";
+    blank.textContent="Las imágenes creadas aparecerán aquí, en este dispositivo.";
+    container.appendChild(blank);return;
+  }
+  items.slice(0,JEMA_IMAGE_MAX_GALLERY).forEach(item => {
+    const card=document.createElement("div");card.className="jema-image-gallery-item";
+    const image=document.createElement("img");image.src=item.image;image.alt=item.prompt.slice(0,150);image.loading="lazy";
+    const caption=document.createElement("div");caption.className="jema-image-gallery-caption";caption.textContent=item.prompt;
+    const actions=document.createElement("div");actions.className="jema-image-gallery-actions";
+    const download=document.createElement("button");download.type="button";download.className="secondary";download.textContent="Guardar";
+    download.addEventListener("click",()=>jemaImageDownload(item.image,jemaImageFilename(item.image,item.id)));
+    const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Editar";
+    edit.addEventListener("click",()=>jemaImageUseAsReference(item.image).catch(e=>jemaImageMessage(e.message,"error")));
+    actions.append(download,edit);card.append(image,caption,actions);container.appendChild(card);
+  });
+}
+async function jemaImageRenderGallery() {
+  let items;
+  try {items=await jemaImageGalleryAll();jemaImageSessionGallery=items.slice();}
+  catch {items=jemaImageSessionGallery;}
+  items.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  jemaImageDisplayGallery(items);
+}
+async function jemaImageStoreResult(dataUrl,prompt) {
+  const record={id:new Date().toISOString().replace(/[:.]/g,"-")+"-"+Math.random().toString(36).slice(2,7),createdAt:new Date().toISOString(),image:dataUrl,prompt:prompt.slice(0,250)};
+  jemaImageSessionGallery.unshift(record);
+  jemaImageSessionGallery=jemaImageSessionGallery.slice(0,JEMA_IMAGE_MAX_GALLERY);
+  try {
+    const stored=await jemaImageGalleryAll();
+    const obsolete=stored.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(JEMA_IMAGE_MAX_GALLERY-1).map(x=>x.id);
+    await jemaImageGalleryWrite(record,obsolete);
+    return true;
+  } catch {return false;}
+}
+async function jemaImageClearGallery() {
+  if (!confirm("¿Eliminar la galería de imágenes guardadas en este dispositivo?")) return;
+  let removedFromDisk=false;
+  try { const items=await jemaImageGalleryAll(); await jemaImageGalleryWrite(null,items.map(x=>x.id));removedFromDisk=true;}
+  catch(e){ console.warn("No se pudo borrar IndexedDB",e?.name||"error");}
+  jemaImageSessionGallery=[];
+  jemaImageDisplayGallery([]);
+  jemaImageMessage(removedFromDisk?"Galería local eliminada.":"Se limpió la galería de esta sesión. Revisa los permisos de almacenamiento.");
+}
+async function jemaImageRefreshQuota() {
+  try {
+    const status=await api("image_status");
+    $("jemaImageQuota").textContent=status.enabled
+      ? "Disponible · " + status.remaining + " de " + status.limit + " imágenes restantes hoy"
+      : (status.message || "Configura Workers AI en Cloudflare");
+  } catch(e){ $("jemaImageQuota").textContent="No se pudo consultar el límite: "+e.message; }
+}
+async function jemaImageRun(prompt,fromChat=false) {
+  if (jemaImageBusy) {jemaImageMessage("Ya hay una imagen en proceso.");return false;}
+  const clean=String(prompt || "").trim();
+  if(clean.length<8 || clean.length>1200) {jemaImageMessage("Describe la imagen en al menos 8 caracteres (máximo 1.200).","error");return false;}
+  if (jemaImageIntent(clean)?.requiresReference && !jemaImageReference) {
+    jemaImageMessage("Para recrear esa foto, primero selecciónala como referencia.","error");
+    return false;
+  }
+  jemaImageBusy=true;
+  $("jemaImageGenerate").disabled=true;
+  jemaImageMessage(jemaImageReference?"Editando la imagen de referencia...":"Creando tu imagen...");
+  if (fromChat) setState("J.E.M.A. ESTÁ CREANDO LA IMAGEN...");
+  try {
+    const result = await api("image_generate",{prompt:clean,style:$("jemaImageStyle").value,format:$("jemaImageFormat").value,referenceImage:jemaImageReference});
+    if(!result?.success || typeof result.image!=="string" || !/^data:image\/(?:jpeg|png|webp);base64,/.test(result.image)) throw new Error("El servidor no devolvió una imagen válida.");
+    jemaImageLastResult=result.image;
+    $("jemaImageResult").src=result.image;
+    $("jemaImageResult").hidden=false;
+    $("jemaImageResultEmpty").hidden=true;
+    $("jemaImageSave").disabled=false;
+    $("jemaImageEditResult").disabled=false;
+    $("jemaImageQuota").textContent="Disponibles hoy: "+result.remaining+" de "+result.limit;
+    const saved=await jemaImageStoreResult(result.image,clean);
+    await jemaImageRenderGallery();
+    jemaImageMessage(saved?"Imagen lista y guardada en esta galería local. Puedes descargarla o volver a editarla.":"Imagen lista. Descárgala: el navegador no permitió guardarla en la galería local.",saved?"success":"info");
+    if(fromChat){const answer="He creado la imagen. Puedes verla en el Estudio Visual, descargarla o pedir otra modificación.";addMessage("assistant",answer);speak(answer);}
+    return true;
+  } catch(error) {
+    jemaImageMessage(error.message || "No se pudo crear la imagen.","error");
+    if(fromChat){const answer="No pude crear la imagen. " + (error.message || "Inténtalo de nuevo.");addMessage("assistant",answer);speak(answer);}
+    return false;
+  } finally {
+    jemaImageBusy=false;
+    $("jemaImageGenerate").disabled=false;
+    if(fromChat) setState("J.E.M.A. LISTO");
+  }
+}
+function jemaImageOpenPanel() {
+  $("jemaImagesPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  jemaImageRefreshQuota();
+}
+$("jemaOpenImages").addEventListener("click",jemaImageOpenPanel);
+$("jemaImageGenerate").addEventListener("click",()=>jemaImageRun($("jemaImagePrompt").value));
+$("jemaImageFile").addEventListener("change",async e=>{
+  try {await jemaImageAttachFile(e.target.files?.[0]);}
+  catch(err){jemaImageMessage(err.message,"error");}
+  finally {e.target.value="";}
+});
+$("jemaImageRemoveReference").addEventListener("click",()=>{jemaImageReference=null;jemaImageRenderReference();jemaImageMessage("Referencia retirada. Ahora puedes crear desde texto.");});
+$("jemaImageSave").addEventListener("click",()=>{if(jemaImageLastResult) jemaImageDownload(jemaImageLastResult,jemaImageFilename(jemaImageLastResult));});
+$("jemaImageEditResult").addEventListener("click",()=>{if(jemaImageLastResult)jemaImageUseAsReference(jemaImageLastResult).catch(e=>jemaImageMessage(e.message,"error"));});
+$("jemaImageClearGallery").addEventListener("click",jemaImageClearGallery);
+jemaImageRenderGallery();
+jemaImageRenderReference();
+
 </script>
 </body>
 </html>
