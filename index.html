@@ -1920,6 +1920,33 @@ footer{color:#bb8e50!important;text-shadow:none!important}
 @media(max-width:400px){header .subtitle{max-width:185px;line-height:1.6}#date{font-size:9px!important}.center-panel .core{--core-size:min(69vw,270px)!important}.center-panel>.panel:first-child{min-height:390px!important}}
 @media(prefers-reduced-motion:reduce){.center-panel .core{animation:none!important}.core-orbit,.core-ring,.core-scan,.core-particle{animation:none!important}}
 
+
+/* J.E.M.A. INTERACTIVA 2.1 - controles plegables y estados reactivos */
+#jemaConversationBody[hidden],#agendaPanel[hidden],#memoryPanel[hidden],#jemaImagesPanel[hidden]{display:none!important}
+.jema-fold-title{display:flex!important;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:11px 14px;margin:0 0 12px;border-radius:10px;font-size:12px;letter-spacing:.12em;font-weight:700;color:#ffd190!important;background:linear-gradient(120deg,rgba(112,60,10,.7),rgba(18,20,25,.9))!important;border:1px solid #aa7234!important;cursor:pointer}
+.jema-fold-title[aria-expanded="true"]{border-color:#ffcc73!important;box-shadow:0 0 17px #ffa21533!important}
+#jemaConversationBody{animation:jema-panel-appear .25s ease-out}
+#agendaPanel:not([hidden]),#memoryPanel:not([hidden]),#jemaImagesPanel:not([hidden]){animation:jema-panel-appear .25s ease-out}
+@keyframes jema-panel-appear{from{opacity:.4;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+.jema-live-mode{display:flex;gap:8px;align-items:center;justify-content:center;z-index:5;position:relative;margin:4px 0 8px;font-size:10px;letter-spacing:.19em;color:#ffd698;font-weight:650}
+.jema-live-led{width:7px;height:7px;border-radius:50%;background:#ffaf3e;box-shadow:0 0 9px #ffc35f;opacity:.72}
+.core{transition:filter .3s ease!important}
+.core.is-listening{filter:brightness(1.26) saturate(1.2)!important}
+.core.is-speaking{filter:brightness(1.36) saturate(1.15)!important}
+.core.is-processing{filter:brightness(1.10) saturate(1.35)!important}
+.core.is-listening .core-halo{animation:jema-listen-energy .78s ease-in-out infinite alternate!important}
+.core.is-speaking .core-halo{animation:jema-speak-energy .58s ease-in-out infinite alternate!important}
+.core.is-processing .core-halo{animation:jema-think-energy 1.8s linear infinite!important}
+.core.is-speaking .ring-outer{animation-duration:4s!important}
+.core.is-listening .ring-inner{animation-duration:2.4s!important}
+.core.is-processing .orbit-one{animation-duration:3.1s!important}
+body.jema-voice-speaking .jema-live-led{animation:jema-led-beat .42s ease-in-out infinite alternate}
+body.jema-voice-listening .jema-live-led{animation:jema-led-beat .8s ease-in-out infinite alternate}
+@keyframes jema-listen-energy{from{opacity:.5;transform:scale(.93)}to{opacity:1;transform:scale(1.10)}}
+@keyframes jema-speak-energy{from{opacity:.55;transform:scale(.93)}to{opacity:1;transform:scale(1.14)}}
+@keyframes jema-think-energy{0%{opacity:.55;transform:rotate(0deg) scale(.95)}50%{opacity:1;transform:rotate(180deg) scale(1.05)}100%{opacity:.55;transform:rotate(360deg) scale(.95)}}
+@keyframes jema-led-beat{from{transform:scale(.7);opacity:.55}to{transform:scale(1.45);opacity:1}}
+@media(prefers-reduced-motion:reduce){.core.is-listening .core-halo,.core.is-speaking .core-halo,.core.is-processing .core-halo,.jema-live-led{animation:none!important}}
 </style>
   <link rel="manifest" href="./manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1944,15 +1971,11 @@ footer{color:#bb8e50!important;text-shadow:none!important}
 
   <aside class="panel left-panel">
     <div class="section-title">CENTRO DE CONTROL</div>
-    <button class="menu-item active" type="button" onclick="document.getElementById('chat').scrollIntoView({behavior:'smooth',block:'center'})">◈ Chat inteligente</button>
+    <button class="menu-item" type="button" id="jemaToggleConversation" aria-controls="jemaConversationBody" aria-expanded="false">◈ Conversación · MOSTRAR</button>
     <button class="menu-item" type="button" onclick="document.getElementById('voice').click()">◉ Voz natural · ACTIVAR</button>
     <button class="menu-item" id="jemaOpenImages" type="button" aria-controls="jemaImagesPanel" aria-expanded="false">✦ Estudio visual · IMÁGENES</button>
-<button class="menu-item secondary" type="button"
-  style="width:100%;text-align:left"
-  onclick="document.getElementById('memoryPanel').scrollIntoView({behavior:'smooth', block:'start'})">
-  ◈ Memoria avanzada
-</button>
-    <button class="menu-item" type="button" onclick="document.getElementById('agendaPanel').scrollIntoView({behavior:'smooth',block:'start'})">◷ Agenda y tareas</button>
+<button class="menu-item secondary" type="button" id="jemaToggleMemory" aria-controls="memoryPanel" aria-expanded="false">◈ Memoria avanzada</button>
+    <button class="menu-item" type="button" id="jemaToggleTasks" aria-controls="agendaPanel" aria-expanded="false">◷ Mis tareas y agenda</button>
     <button class="menu-item" type="button" onclick="document.getElementById('connection').scrollIntoView({behavior:'smooth',block:'center'})">⌘ Sistema</button>
     <button class="menu-item" type="button" onclick="document.getElementById('enablePush').scrollIntoView({behavior:'smooth',block:'center'})">⚙ Configuración</button>
     <div class="section-title" style="margin-top:25px">SISTEMA</div>
@@ -1963,7 +1986,7 @@ footer{color:#bb8e50!important;text-shadow:none!important}
   <section class="center-panel">
     <div class="panel center">
       <div class="section-title">NÚCLEO HOLOGRÁFICO · ENERGÍA ÁMBAR</div>
-      <div class="core" aria-label="Núcleo holográfico de J.E.M.A.">
+      <div class="core" id="jemaReactiveCore" aria-label="Núcleo holográfico interactivo de J.E.M.A.">
         <div class="core-halo"></div>
         <div class="core-grid"></div>
         <div class="core-ring ring-inner"></div>
@@ -1982,7 +2005,8 @@ footer{color:#bb8e50!important;text-shadow:none!important}
         <div class="core-readout readout-bottom">AI CORE · 100%</div>
         <span>J</span>
       </div>
-      <div id="state">J.E.M.A. INICIANDO...</div>
+      <div id="state" role="status" aria-live="polite">J.E.M.A. INICIANDO...</div>
+      <div class="jema-live-mode" aria-hidden="true"><span class="jema-live-led"></span><span id="jemaLiveModeText">EN ESPERA</span></div>
       <div class="visualizer" id="visualizer">
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -1993,11 +2017,13 @@ footer{color:#bb8e50!important;text-shadow:none!important}
     </div>
 
     <div class="panel chat-panel" style="margin-top:15px">
-      <div class="section-title">CONVERSACIÓN CON J.E.M.A.</div>
+      <button type="button" class="jema-fold-title" id="jemaChatHeading" aria-controls="jemaConversationBody" aria-expanded="false">◈ CONVERSACIÓN CON J.E.M.A. <span id="jemaChatFoldSymbol">＋</span></button>
+      <div id="jemaConversationBody" hidden>
       <div id="chat" aria-live="polite">
         <div class="msg jarvis">
           Hola. Soy J.E.M.A., tu asistente personal. Estoy preparado para ayudarte.
         </div>
+      </div>
       </div>
       <div class="controls">
         <input id="command" placeholder="Escribe una orden para J.E.M.A...." autocomplete="off">
@@ -2058,7 +2084,7 @@ footer{color:#bb8e50!important;text-shadow:none!important}
       <div class="jema-visual-desc" style="margin-top:10px">Para editar personas o restaurar fotos, el resultado es una recreación de IA y puede modificar detalles de la imagen original. Las fotografías de referencia se preparan en tu dispositivo y no se guardan en D1.</div>
     </section>
 
-   <div class="panel chat-panel" id="agendaPanel" style="margin-top:15px">
+   <div class="panel chat-panel" id="agendaPanel" style="margin-top:15px" hidden>
     <div class="section-title">◷ AGENDA Y TAREAS</div>
     <div style="color:#83b9d1;font-size:12px;margin-bottom:15px">
       ORGANIZACIÓN PERSONAL
@@ -2098,7 +2124,7 @@ footer{color:#bb8e50!important;text-shadow:none!important}
 
     <div id="taskStatus" style="color:#42eaff;font-size:12px;margin-top:12px"></div>
   </div>
-<div class="panel chat-panel" id="memoryPanel" style="margin-top:15px">
+<div class="panel chat-panel" id="memoryPanel" style="margin-top:15px" hidden>
   <div class="section-title">◈ MEMORIA AVANZADA</div>
 
   <div style="color:#83b9d1;font-size:12px;margin-bottom:15px">
@@ -2230,11 +2256,16 @@ function setState(text) {
     const state = String(text).toUpperCase();
     if (state.includes("ESCUCHANDO")) core.classList.add("is-listening");
     else if (state.includes("HABLANDO")) core.classList.add("is-speaking");
-    else if (state.includes("PROCESANDO") || state.includes("OBTENIENDO") || state.includes("CONSULTANDO")) core.classList.add("is-processing");
+    else if (/PROCESANDO|OBTENIENDO|CONSULTANDO|PREPARANDO|CREANDO LA IMAGEN|BUSCANDO|VERIFICANDO/.test(state)) core.classList.add("is-processing");
   }
   if (visualizer) {
-    visualizer.classList.toggle("is-active", /ESCUCHANDO|HABLANDO|PROCESANDO|OBTENIENDO|CONSULTANDO/i.test(String(text)));
+    visualizer.classList.toggle("is-active", /ESCUCHANDO|HABLANDO|PROCESANDO|PREPARANDO|OBTENIENDO|CONSULTANDO|CREANDO LA IMAGEN/i.test(String(text)));
   }
+  const mode = /ESCUCHANDO/i.test(text) ? "listening" : /HABLANDO/i.test(text) ? "speaking" : /PROCESANDO|OBTENIENDO|CONSULTANDO|PREPARANDO|CREANDO LA IMAGEN|BUSCANDO|VERIFICANDO/i.test(text) ? "thinking" : "idle";
+  document.body.classList.remove("jema-voice-speaking", "jema-voice-listening", "jema-voice-thinking");
+  if (mode !== "idle") document.body.classList.add("jema-voice-" + mode);
+  const label = $("jemaLiveModeText");
+  if (label) label.textContent = {listening:"ESCUCHANDO",speaking:"HABLANDO",thinking:"PROCESANDO",idle:"EN ESPERA"}[mode];
 }
 
 function getBogotaClockParts(date = new Date()) {
@@ -5332,6 +5363,30 @@ $("jemaImageClearGallery").addEventListener("click",jemaImageClearGallery);
 jemaImageRenderGallery();
 jemaImageRenderReference();
 
+
+/* Paneles bajo demanda. Los campos se mantienen en DOM para no alterar las funciones existentes. */
+(function jemaInitFoldablePanels(){
+  const controls=[
+    {panel:"jemaConversationBody",buttons:["jemaToggleConversation","jemaChatHeading"],scroll:"jemaChatHeading"},
+    {panel:"agendaPanel",buttons:["jemaToggleTasks"],scroll:"agendaPanel"},
+    {panel:"memoryPanel",buttons:["jemaToggleMemory"],scroll:"memoryPanel"}
+  ];
+  function change(section, open){
+    const panel=document.getElementById(section.panel);
+    if(!panel)return;
+    panel.hidden=!open;
+    for(const id of section.buttons){const button=document.getElementById(id);if(button){button.setAttribute("aria-expanded",String(open));button.classList.toggle("active",open);}}
+    if(section.panel==="jemaConversationBody"){
+      document.getElementById("jemaToggleConversation").textContent="◈ Conversación · "+(open?"OCULTAR":"MOSTRAR");
+      document.getElementById("jemaChatFoldSymbol").textContent=open?"−":"＋";
+    }
+    if(open){const target=document.getElementById(section.scroll);if(target)target.scrollIntoView({behavior:"smooth",block:"start"});}
+  }
+  for(const section of controls){
+    change(section,false);
+    for(const id of section.buttons){const button=document.getElementById(id);if(button)button.addEventListener("click",()=>{const panel=document.getElementById(section.panel);change(section,panel.hidden);});}
+  }
+})();
 </script>
 </body>
 </html>
