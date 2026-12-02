@@ -1947,6 +1947,31 @@ body.jema-voice-listening .jema-live-led{animation:jema-led-beat .8s ease-in-out
 @keyframes jema-think-energy{0%{opacity:.55;transform:rotate(0deg) scale(.95)}50%{opacity:1;transform:rotate(180deg) scale(1.05)}100%{opacity:.55;transform:rotate(360deg) scale(.95)}}
 @keyframes jema-led-beat{from{transform:scale(.7);opacity:.55}to{transform:scale(1.45);opacity:1}}
 @media(prefers-reduced-motion:reduce){.core.is-listening .core-halo,.core.is-speaking .core-halo,.core.is-processing .core-halo,.jema-live-led{animation:none!important}}
+
+/* JEMA 3.0: immersive optical layers */
+.jema-viewbar{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 auto 12px;position:relative;z-index:10}
+.jema-viewbar button{border:1px solid #9e7138;border-radius:8px;background:#17140f;color:#ffd18a;padding:9px 14px;cursor:pointer;font-size:12px}
+.jema-viewbar button[aria-pressed=true]{background:#56350e;border-color:#ffc46c}
+.dashboard>.panel[hidden]{display:none!important}
+body.jema-immersive .dashboard{display:block!important;max-width:1200px;margin:auto}
+body.jema-immersive .center-panel{width:100%!important}
+body.jema-immersive .dashboard>.left-panel:not([hidden]),body.jema-immersive .dashboard>.right-panel:not([hidden]){position:static!important;width:100%!important;max-height:45vh!important;overflow:auto;margin:10px 0}
+.center-panel>.panel:first-child{min-height:0!important;padding:14px 12px 16px!important;gap:6px!important;perspective:1000px}
+.center-panel .core{--core-size:clamp(155px,min(39vw,43vh),440px)!important;width:var(--core-size)!important;height:var(--core-size)!important;min-width:0!important;flex-shrink:0;margin:24px auto!important;animation:jema3-breathe 6s ease-in-out infinite!important}
+.jema3-optics{position:absolute;inset:-12%;pointer-events:none;z-index:4;perspective:650px;transform-style:preserve-3d}
+.jema3-ring{position:absolute;inset:8%;border-radius:50%;border:1px solid #ffcb6688;border-top:3px solid #fff0bb;box-shadow:0 0 12px #ffb52c55;animation:jema3-orbit 12s linear infinite;--tilt:65deg;--angle:20deg}
+.jema3-ring:nth-child(2){inset:3%;--tilt:72deg;--angle:-45deg;animation-duration:17s;animation-direction:reverse;border-top-color:#ffc46c}
+.jema3-ring:nth-child(3){inset:15%;--tilt:35deg;--angle:85deg;animation-duration:22s;border-style:dashed}
+.jema3-ring::after{content:'';position:absolute;top:0;left:50%;width:7px;height:7px;border-radius:50%;background:#fff5d6;box-shadow:0 0 15px 4px #ffad30}
+.jema3-particle{position:absolute;left:var(--x);top:var(--y);width:3px;height:3px;border-radius:50%;background:#ffe8b2;box-shadow:0 0 8px #ffb42d;animation:jema3-float var(--d) ease-in-out infinite alternate;animation-delay:var(--delay)}
+.jema3-sweep{position:absolute;inset:12%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 85%,#ffc65b30 96%,#fff2c7aa 99%,transparent 100%);animation:jema3-spin 9s linear infinite;mix-blend-mode:screen}
+.core.is-listening .jema3-ring{animation-duration:5s;border-top-color:#8af5ff}.core.is-speaking .jema3-ring{animation-duration:3s;border-top-color:#fff8dc}.core.is-processing .jema3-sweep{animation-duration:1.6s}.core.is-speaking .jema3-particle{animation-duration:.65s}
+@keyframes jema3-orbit{from{transform:rotateZ(var(--angle)) rotateX(var(--tilt)) rotateZ(0deg)}to{transform:rotateZ(var(--angle)) rotateX(var(--tilt)) rotateZ(360deg)}}
+@keyframes jema3-spin{to{transform:rotate(360deg)}}
+@keyframes jema3-float{from{transform:translateY(8px) scale(.6);opacity:.25}to{transform:translateY(-12px) scale(1.3);opacity:1}}
+@keyframes jema3-breathe{0%,100%{transform:scale(.99)}50%{transform:scale(1.015)}}
+@media(max-width:760px){.center-panel .core{--core-size:min(60vw,36vh,300px)!important}.jema-viewbar button{padding:8px;font-size:11px}}
+@media(prefers-reduced-motion:reduce){.jema3-optics *,.center-panel .core{animation:none!important}}
 </style>
   <link rel="manifest" href="./manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1966,10 +1991,11 @@ body.jema-voice-listening .jema-live-led{animation:jema-led-beat .8s ease-in-out
     <div id="date"></div>
   </div>
 </header>
+<nav class="jema-viewbar" aria-label="Controles de visualizacion"><button type="button" id="jema3Mode" aria-pressed="true">Modo inmersivo</button><button type="button" id="jema3Left" aria-expanded="false" aria-controls="jema3Control">Centro de control</button><button type="button" id="jema3Right" aria-expanded="false" aria-controls="jema3Status">Estado del asistente</button></nav>
 
 <main class="dashboard">
 
-  <aside class="panel left-panel">
+  <aside class="panel left-panel" id="jema3Control">
     <div class="section-title">CENTRO DE CONTROL</div>
     <button class="menu-item" type="button" id="jemaToggleConversation" aria-controls="jemaConversationBody" aria-expanded="false">◈ Conversación · MOSTRAR</button>
     <button class="menu-item" type="button" onclick="document.getElementById('voice').click()">◉ Voz natural · ACTIVAR</button>
@@ -1985,9 +2011,9 @@ body.jema-voice-listening .jema-live-led{animation:jema-led-beat .8s ease-in-out
 
   <section class="center-panel">
     <div class="panel center">
-      <div class="section-title">NÚCLEO HOLOGRÁFICO · ENERGÍA ÁMBAR</div>
+      <div class="section-title">NÚCLEO HOLOGRÁFICO 3.0 · ENERGÍA ÁMBAR</div>
       <div class="core" id="jemaReactiveCore" aria-label="Núcleo holográfico interactivo de J.E.M.A.">
-        <div class="core-halo"></div>
+        <div class="core-halo"></div><div class="jema3-optics" aria-hidden="true"><div class="jema3-ring"></div><div class="jema3-ring"></div><div class="jema3-ring"></div><div class="jema3-sweep"></div><i class="jema3-particle" style="--x:94.0%;--y:50.0%;--d:2.0s;--delay:-0.00s"></i><i class="jema3-particle" style="--x:17.6%;--y:79.8%;--d:2.5s;--delay:-0.31s"></i><i class="jema3-particle" style="--x:53.8%;--y:6.2%;--d:3.0s;--delay:-0.62s"></i><i class="jema3-particle" style="--x:76.9%;--y:84.8%;--d:3.5s;--delay:-0.93s"></i><i class="jema3-particle" style="--x:6.6%;--y:42.5%;--d:4.0s;--delay:-1.24s"></i><i class="jema3-particle" style="--x:87.0%;--y:26.2%;--d:2.0s;--delay:-1.55s"></i><i class="jema3-particle" style="--x:38.8%;--y:92.6%;--d:2.5s;--delay:-1.86s"></i><i class="jema3-particle" style="--x:29.5%;--y:11.1%;--d:3.0s;--delay:-2.17s"></i><i class="jema3-particle" style="--x:91.4%;--y:64.8%;--d:3.5s;--delay:-2.48s"></i><i class="jema3-particle" style="--x:9.5%;--y:67.1%;--d:4.0s;--delay:-2.79s"></i><i class="jema3-particle" style="--x:68.3%;--y:10.0%;--d:2.0s;--delay:-3.10s"></i><i class="jema3-particle" style="--x:63.6%;--y:91.8%;--d:2.5s;--delay:-3.41s"></i><i class="jema3-particle" style="--x:11.7%;--y:28.4%;--d:3.0s;--delay:-3.72s"></i><i class="jema3-particle" style="--x:92.9%;--y:40.0%;--d:3.5s;--delay:-4.03s"></i><i class="jema3-particle" style="--x:25.2%;--y:86.3%;--d:4.0s;--delay:-4.34s"></i><i class="jema3-particle" style="--x:43.7%;--y:6.5%;--d:2.0s;--delay:-4.65s"></i><i class="jema3-particle" style="--x:84.1%;--y:77.8%;--d:2.5s;--delay:-4.96s"></i><i class="jema3-particle" style="--x:6.1%;--y:52.5%;--d:3.0s;--delay:-5.27s"></i><i class="jema3-particle" style="--x:80.6%;--y:18.4%;--d:3.5s;--delay:-5.58s"></i><i class="jema3-particle" style="--x:48.8%;--y:94.0%;--d:4.0s;--delay:-5.89s"></i><i class="jema3-particle" style="--x:21.2%;--y:16.8%;--d:2.0s;--delay:-6.20s"></i><i class="jema3-particle" style="--x:93.7%;--y:55.0%;--d:2.5s;--delay:-6.51s"></i><i class="jema3-particle" style="--x:14.4%;--y:75.9%;--d:3.0s;--delay:-6.82s"></i><i class="jema3-particle" style="--x:58.7%;--y:6.9%;--d:3.5s;--delay:-7.13s"></i></div>
         <div class="core-grid"></div>
         <div class="core-ring ring-inner"></div>
         <div class="core-ring ring-outer"></div>
@@ -2161,7 +2187,7 @@ body.jema-voice-listening .jema-live-led{animation:jema-led-beat .8s ease-in-out
 </div>
   </section>
 
-  <aside class="panel right-panel">
+  <aside class="panel right-panel" id="jema3Status">
     <div class="section-title">ESTADO DEL ASISTENTE</div>
     <div class="status-line">◈ Inteligencia artificial: activa</div>
     <div class="status-line">◈ Interfaz: conectada</div>
@@ -2174,7 +2200,7 @@ body.jema-voice-listening .jema-live-led{animation:jema-led-beat .8s ease-in-out
     <div style="color:#78a9c2;font-size:12px;line-height:2">
       <div>Dispositivo: iPad</div>
       <div>Asistente: J.E.M.A.</div>
-      <div>Versión: 2.0</div>
+      <div>Versión: 3.0</div>
       <div>Conexión: Cloudflare</div>
     </div>
     <div class="section-title" style="margin-top:25px">ACCESOS RÁPIDOS</div>
@@ -5387,6 +5413,12 @@ jemaImageRenderReference();
     for(const id of section.buttons){const button=document.getElementById(id);if(button)button.addEventListener("click",()=>{const panel=document.getElementById(section.panel);change(section,panel.hidden);});}
   }
 })();
+</script>
+<script>
+(()=>{const mode=document.getElementById('jema3Mode'),left=document.getElementById('jema3Control'),right=document.getElementById('jema3Status'),lb=document.getElementById('jema3Left'),rb=document.getElementById('jema3Right');
+function panel(el,btn,show){el.hidden=!show;btn.setAttribute('aria-expanded',String(show));}
+function immersive(on){document.body.classList.toggle('jema-immersive',on);mode.setAttribute('aria-pressed',String(on));mode.textContent=on?'Modo inmersivo: activo':'Modo inmersivo: inactivo';panel(left,lb,!on);panel(right,rb,!on);}
+mode.addEventListener('click',()=>immersive(!document.body.classList.contains('jema-immersive')));lb.addEventListener('click',()=>panel(left,lb,left.hidden));rb.addEventListener('click',()=>panel(right,rb,right.hidden));immersive(true);})();
 </script>
 </body>
 </html>
