@@ -2062,7 +2062,7 @@ body.jema-immersive .dashboard>.left-panel:not([hidden]),body.jema-immersive .da
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.3 · CONSULTAS 1.4</strong>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.1 · CONSULTAS 1.3</strong>
         <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca ACTIVAR MANOS LIBRES. Primero escucharás una confirmación de voz.</div>
       </div>
     </div>
@@ -3524,7 +3524,6 @@ function showKnowledgeDetails(result) {
   const verification = result.verification;
   const labels = {
     supported: "Fuentes consultadas",
-    partial: "Información parcial con fuentes",
     calculated: "Distancia calculada",
     clarify: "Falta confirmar un dato",
     insufficient: "No se pudo confirmar el dato",
@@ -3861,14 +3860,6 @@ const getDistanceAnswer = (() => {
 })();
 
 
-// Serializar escrituras de historial sin bloquear voz ni escucha.
-let jemaMemoryQueue = Promise.resolve();
-function saveHistoryInBackground(messages) {
-  const snapshot = messages.map(m => ({role:m.role,content:m.content}));
-  jemaMemoryQueue = jemaMemoryQueue.catch(()=>{}).then(()=>api("memory_save", {messages:snapshot}))
-    .catch(error => console.warn("Historial pendiente de sincronizar:",error));
-}
-
 async function sendMessage(options = {}) {
   const text = $("command").value.trim();
 
@@ -3967,7 +3958,11 @@ async function sendMessage(options = {}) {
       addMessage("assistant", localDateTimeAnswer);
       setState("J.E.M.A. LISTO");
       speak(localDateTimeAnswer);
-      saveHistoryInBackground(conversation.slice(-2));
+      try {
+        await api("memory_save", { messages: conversation.slice(-2) });
+      } catch (error) {
+        console.warn("No se pudo guardar la respuesta de fecha/hora:", error);
+      }
       return;
     }
 
@@ -3979,7 +3974,11 @@ async function sendMessage(options = {}) {
       showKnowledgeDetails(distanceResult);
       setState("J.E.M.A. LISTO");
       speak(distanceResult.answer);
-      saveHistoryInBackground(conversation.slice(-2));
+      try {
+        await api("memory_save", { messages: conversation.slice(-2) });
+      } catch (error) {
+        console.warn("No se pudo guardar la consulta de distancia:", error);
+      }
       return;
     }
 
@@ -4065,7 +4064,13 @@ if (asksTraffic) {
       setState("J.E.M.A. LISTO");
       speak(weatherAnswer);
 
-      saveHistoryInBackground(conversation.slice(-2));
+      try {
+        await api("memory_save", {
+          messages: conversation.slice(-2)
+        });
+      } catch (error) {
+        console.warn("No se pudo guardar la consulta del clima:", error);
+      }
 
       return;
     }
@@ -4184,7 +4189,15 @@ if (asksTraffic) {
     speak(answer);
 
 /* GUARDAR HISTORIAL */
-saveHistoryInBackground(conversation.slice(-2));
+try {
+  await api("memory_save", {
+    messages: conversation.slice(-2)
+  });
+  console.log("Conversación sincronizada con Cloudflare.");
+} catch (error) {
+  console.warn("No se pudo sincronizar el historial:", error);
+  setState("RESPUESTA LISTA · SINCRONIZACIÓN PENDIENTE");
+}
 
   } catch (error) {
     addMessage(
@@ -4204,7 +4217,7 @@ saveHistoryInBackground(conversation.slice(-2));
     } else {
       $("command").focus();
     }
-    if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(200);
+    if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(650);
   }
 }
 
@@ -4768,30 +4781,6 @@ function prepareSpeechFromGesture() {
 const jemaAudio = new Audio();
 jemaAudio.preload = "auto";
 /* La respuesta completa queda en pantalla; solo limpiamos lo que se pronuncia. */
-// Normalizar solo el texto destinado a ElevenLabs, nunca el historial visible.
-function jemaSpeakSymbols(value) {
-  let t = String(value || "");
-  const number = n => String(Number(n));
-  // Coordenadas sexagesimales; distinguir minutos de arco de comillas ordinarias.
-  t = t.replace(/(-?\d{1,3})\s*[°º]\s*(\d{1,2})\s*[′'’]\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:″|''|”|"))?\s*([NSEOW])?(?![a-záéíóúñ])/giu,
-    (_, deg, min, sec, dir) => number(deg) + " grados, " + number(min) + " minutos" + (sec == null ? "" : " y " + String(Number(sec.replace(",", "."))).replace(".", ",") + " segundos") + (dir ? " " + ({N:"norte",S:"sur",E:"este",O:"oeste",W:"oeste"}[dir.toUpperCase()]) : ""));
-  const months = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  t = t.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (all,d,m,y) => {
-    const date = new Date(Date.UTC(+y,+m-1,+d));
-    return date.getUTCDate()===+d && date.getUTCMonth()===+m-1 ? `${+d} de ${months[+m-1]} de ${y}` : all;
-  });
-  t = t.replace(/\b(\d{1,2}):(\d{2})\s*([ap])\s*\.?\s*m\.?(?!\w)/gi, (all,h,m,p) => +h>=1 && +h<=12 && +m<=59 ? `${+h}${+m===0?" en punto":" y "+ +m} de la ${p.toLowerCase()==="a"?(+h===12?"madrugada":"mañana"):(+h>=7&&+h<12?"noche":"tarde")}` : all);
-  t = t.replace(/\$\s*([\d.,]+)\s*COP\b|\bCOP\s*\$?\s*([\d.,]+)|\b([\d.,]+)\s*COP\b/gi, (_,a,b,c) => `${a||b||c} pesos colombianos`);
-  const units = {"°C":"grados Celsius","°F":"grados Fahrenheit","°K":"kelvin","km/h":"kilómetros por hora","m/s":"metros por segundo","m/s²":"metros por segundo al cuadrado","km²":"kilómetros cuadrados","m²":"metros cuadrados","cm²":"centímetros cuadrados","m³":"metros cúbicos","cm³":"centímetros cúbicos","kWh":"kilovatios hora","Wh":"vatios hora","kW":"kilovatios","MW":"megavatios","W":"vatios","kV":"kilovoltios","V":"voltios","mA":"miliamperios","A":"amperios","Hz":"hercios","kHz":"kilohercios","MHz":"megahercios","GHz":"gigahercios","kg":"kilogramos","mg":"miligramos","g":"gramos","km":"kilómetros","cm":"centímetros","mm":"milímetros","m":"metros","ml":"mililitros","mL":"mililitros","L":"litros","Ω":"ohmios","HP":"caballos de potencia","%":"por ciento","°":"grados","º":"grados"};
-  const keys = Object.keys(units).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|");
-  t = t.replace(new RegExp("(-?\\d+(?:[.,]\\d+)*)\\s*("+keys+")(?![\\p{L}\\p{N}])","gu"), (_,n,u)=>n+" "+units[u]);
-  t = t.replace(/½/g," un medio ").replace(/¼/g," un cuarto ").replace(/¾/g," tres cuartos ")
-    .replace(/(\d)\s*±\s*(?=\d)/g,"$1 más o menos ").replace(/(\d)\s*×\s*(?=\d)/g,"$1 por ")
-    .replace(/(\d)\s*÷\s*(?=\d)/g,"$1 dividido entre ").replace(/(\d)\s*=\s*(?=\d)/g,"$1 igual a ")
-    .replace(/([a-zA-Z0-9])²/g,"$1 al cuadrado").replace(/([a-zA-Z0-9])³/g,"$1 al cubo");
-  return t.replace(/\s+/g," ").trim();
-}
-
 function prepareSpokenAnswer(text) {
   const raw = String(text || "").trim();
   const route = raw.match(/^De\s+(.+?)\s+a\s+(.+?),\s*Mapbox\s+devuelve\s+([\d.,]+)\s*km\b/i);
@@ -4809,9 +4798,9 @@ function prepareSpokenAnswer(text) {
     .replace(/\s+/g, " ").trim();
 }
 function speak(text, onFinished = null) {
-  const cleanText = jemaSpeakSymbols(prepareSpokenAnswer(text).replace(/\*\*(.*?)\*\*/g, "$1")
+  const cleanText = prepareSpokenAnswer(text).replace(/\*\*(.*?)\*\*/g, "$1")
     .replace(/\*(.*?)\*/g, "$1").replace(/^\s*[-*]\s+/gm, "")
-    .replace(/^#+\s*/gm, "").replace(/`/g, "").replace(/\n+/g, ". ").trim());
+    .replace(/^#+\s*/gm, "").replace(/`/g, "").replace(/\n+/g, ". ").trim();
   if (activeSpeechJob) activeSpeechJob.finish("replaced", true);
   const complete = () => {
     if (typeof onFinished === "function") {
