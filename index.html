@@ -4260,7 +4260,7 @@ let speechActivationPromise = null;
 let speechActivationEpoch = 0;
 
 function voiceNeedsActivation() {
-  return speakingEnabled && "Audio" in window && !voiceSessionActivated;
+  return speakingEnabled && "speechSynthesis" in window && !voiceSessionActivated;
 }
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -4729,7 +4729,7 @@ function updateSpeechButton(message = "") {
 }
 
 function prepareSpeechFromGesture() {
-  if (!speakingEnabled || !("Audio" in window)) {
+  if (!speakingEnabled || !("speechSynthesis" in window)) {
     return Promise.resolve({ reason: "unavailable", started: false, ended: false });
   }
   if (voiceSessionActivated && !speechNeedsTap) {
@@ -4746,8 +4746,6 @@ function prepareSpeechFromGesture() {
     updateSpeechButton();
     return Promise.resolve({ reason: "capture-paused", started: false, ended: false });
   }
-  jemaAudio.src = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==";
-  jemaAudio.play().catch(() => {});
   const epoch = ++speechActivationEpoch;
   setState("ACTIVANDO LA VOZ...");
   microphoneStatus("esperando a que termine la confirmación de voz");
@@ -4778,8 +4776,16 @@ function prepareSpeechFromGesture() {
   return speechActivationPromise;
 }
 
-const jemaAudio = new Audio();
-jemaAudio.preload = "auto";
+function chooseSpanishVoice(synth) {
+  const voices = (synth.getVoices() || []).filter(voice => /^es([_-]|$)/i.test(voice.lang || ""));
+  // Primero la voz española predeterminada o una voz local ordinaria.
+  // No forzar una voz premium que aparezca en la lista pero no esté disponible.
+  return voices.find(voice => voice.default)
+    || voices.find(voice => voice.localService === true && !/premium|enhanced|mejorada/i.test(voice.name || ""))
+    || voices.find(voice => voice.localService === true)
+    || voices[0];
+}
+
 /* La respuesta completa queda en pantalla; solo limpiamos lo que se pronuncia. */
 function prepareSpokenAnswer(text) {
   const raw = String(text || "").trim();
@@ -4808,7 +4814,7 @@ function speak(text, onFinished = null) {
     }
     if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(650);
   };
-  if (!cleanText || !speakingEnabled || !("Audio" in window) || document.hidden || pageWasAway) {
+  if (!cleanText || !speakingEnabled || !("speechSynthesis" in window) || document.hidden || pageWasAway) {
     complete();
     return Promise.resolve({
       reason: !speakingEnabled ? "muted" : document.hidden || pageWasAway ? "background" : "unavailable",
@@ -4816,8 +4822,7 @@ function speak(text, onFinished = null) {
     });
   }
   lastSpeechText = cleanText;
-  const controller = new AbortController();
-  let audioUrl = null;
+  const synth = window.speechSynthesis;
   let resolveSpeech;
   const finished = new Promise(resolve => { resolveSpeech = resolve; });
   const job = {
@@ -4830,11 +4835,18 @@ function speak(text, onFinished = null) {
     clearTimeout(job.startTimer);
     clearTimeout(job.endTimer);
     clearTimeout(job.monitorTimer);
-    controller.abort();
-    jemaAudio.onplaying = jemaAudio.onended = jemaAudio.onerror = null;
-    jemaAudio.pause();
-    if (audioUrl) { jemaAudio.removeAttribute("src"); URL.revokeObjectURL(audioUrl); }
-    if (activeSpeechJob === job) { activeSpeechJob = null; responseSpeaking = false; }
+    if (job.utterance) {
+      job.utterance.onstart = null;
+      job.utterance.onend = null;
+      job.utterance.onerror = null;
+    }
+    if (activeSpeechJob === job) {
+      activeSpeechJob = null;
+      responseSpeaking = false;
+    }
+    if (cancel) {
+      try { synth.cancel(); } catch (error) { console.warn("No se pudo cancelar la voz:", error); }
+    }
     if (!["end", "idle-without-end", "replaced", "muted", "background"].includes(reason)) {
       speechNeedsTap = true;
       voiceSessionActivated = false;
@@ -4850,32 +4862,55 @@ function speak(text, onFinished = null) {
   responseSpeaking = true;
   updateSpeechButton("preparando respuesta...");
 
-  const play = async () => {
+  const play = () => {
     if (job.done || activeSpeechJob !== job) return;
     if (document.hidden || pageWasAway) { job.finish("background", true); return; }
     try {
-      job.startTimer = setTimeout(() => job.finish("start-timeout", true), 45000);
-      const response = await fetch(WORKER_URL, {
-        method: "POST", signal: controller.signal,
-        headers: {"Content-Type": "application/json", "X-JARVIS-PASSWORD": getPassword()},
-        body: JSON.stringify({action: "tts", userId: USER_ID, text: cleanText.length > 2500 ? cleanText.slice(0, 2450) + "... Consulta el resto en pantalla." : cleanText})
-      });
-      if (!response.ok) throw new Error("ElevenLabs: " + response.status);
-      const blob = await response.blob();
-      if (job.done) return;
-      audioUrl = URL.createObjectURL(blob);
-      jemaAudio.onplaying = () => {
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      job.utterance = utterance; // Referencia viva hasta fin/error/cancelación.
+      const voice = chooseSpanishVoice(synth);
+      utterance.lang = voice?.lang || "es-CO";
+      if (voice) utterance.voice = voice;
+      utterance.rate = 0.94;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+      const markStarted = () => {
         if (job.done || job.started) return;
-        job.started = true; clearTimeout(job.startTimer); speechNeedsTap = false;
-        updateSpeechButton("hablando con voz oficial"); setState("J.E.M.A. HABLANDO...");
-        job.endTimer = setTimeout(() => job.finish("end-timeout", true), 600000);
+        job.started = true;
+        clearTimeout(job.startTimer);
+        speechNeedsTap = false;
+        updateSpeechButton("hablando");
+        setState("J.E.M.A. HABLANDO...");
+        // Margen amplio para respuestas largas, sin un corte fijo de tres segundos.
+        job.endTimer = setTimeout(() => job.finish("end-timeout", true),
+          Math.min(600000, Math.max(15000, cleanText.length * 140 + 8000)));
       };
-      jemaAudio.onended = () => { job.ended = true; job.finish("end"); };
-      jemaAudio.onerror = () => job.finish("audio-error", true);
-      jemaAudio.src = audioUrl;
-      await jemaAudio.play();
+      utterance.onstart = markStarted;
+      utterance.onend = () => {
+        if (job.done) return;
+        job.ended = true;
+        job.finish("end");
+      };
+      utterance.onerror = event => job.finish(event.error || "speech-error", true);
+      job.startTimer = setTimeout(() => {
+        if (job.done) return;
+        // speaking/pending no prueban que haya ocurrido un inicio real.
+        job.finish("start-timeout", true);
+      }, 5000);
+      const monitor = () => {
+        if (job.done) return;
+        if (job.started && !synth.speaking && !synth.pending && !synth.paused) {
+          job.idleChecks += 1;
+          if (job.idleChecks >= 2) { job.finish("idle-without-end"); return; }
+        } else job.idleChecks = 0;
+        job.monitorTimer = setTimeout(monitor, 600);
+      };
+      if (synth.paused) synth.resume();
+      synth.speak(utterance);
+      if (!job.done) job.monitorTimer = setTimeout(monitor, 600);
     } catch (error) {
-      if (!job.done) { console.warn("Voz oficial no disponible", error); job.finish("speech-error", true); }
+      console.error("Error de voz:", error);
+      job.finish("speech-exception", true);
     }
   };
   if (activeRecognitionSession) {
