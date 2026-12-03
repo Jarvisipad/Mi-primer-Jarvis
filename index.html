@@ -2062,7 +2062,7 @@ body.jema-immersive .dashboard>.left-panel:not([hidden]),body.jema-immersive .da
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.2 · CONSULTAS 1.4</strong>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · VOZ 3.3 · CONSULTAS 1.4</strong>
         <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca ACTIVAR MANOS LIBRES. Primero escucharás una confirmación de voz.</div>
       </div>
     </div>
@@ -4230,7 +4230,7 @@ let restartTimer = null;
 let foregroundResumeTimer = null;
 let hasCapturedMicrophone = false;
 let foregroundFastRetryPending = false;
-const FOREGROUND_CAPTURE_WAIT_MS = 3000;
+const FOREGROUND_CAPTURE_WAIT_MS = 4000;
 let activeRecognitionSession = null;
 let recognitionFailures = 0;
 let handsFreeNeedsTap = false;
@@ -4243,12 +4243,11 @@ let lastSpeechText = "";
 // Esta autorización pertenece al documento, nunca a localStorage.
 // Una página nueva necesita un toque real; volver de Outlook conserva esta sesión.
 let voiceSessionActivated = false;
-let voiceActivationAttempted = false;
 let speechActivationPromise = null;
 let speechActivationEpoch = 0;
 
 function voiceNeedsActivation() {
-  return speakingEnabled && "Audio" in window && !voiceSessionActivated && !voiceActivationAttempted;
+  return speakingEnabled && "Audio" in window && !voiceSessionActivated;
 }
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -4312,8 +4311,7 @@ function closeRecognitionSession(session, abort = false, restart = true) {
     }
   }
   session.resolveClosed();
-  if (!responseSpeaking && !document.hidden && !pageWasAway && /ESCUCHANDO/i.test($("state").textContent)) setState("PREPARANDO ESCUCHA...");
-  if (restart && !session.accepted) scheduleHandsFreeRestart(250);
+  if (restart && !session.accepted) scheduleHandsFreeRestart(700);
 }
 
 function recognitionFailed(session, code) {
@@ -4336,7 +4334,7 @@ function recognitionFailed(session, code) {
     return;
   }
   microphoneStatus(code === "no-speech" ? "preparando siguiente escucha" : "recuperando conexión...");
-  scheduleHandsFreeRestart(code === "foreground-timeout" ? 180 : code === "no-speech" ? 250 : 600);
+  scheduleHandsFreeRestart(code === "foreground-timeout" ? 350 : code === "no-speech" ? 700 : 1400);
 }
 
 // Primero se deja terminar la frase. stop/abort solo son respaldos con plazo.
@@ -4345,18 +4343,18 @@ function finishRecognitionCapture(session, naturalEnd = false) {
   if (session.endTimer === null) {
     const stop = () => {
       if (session.closed) return;
-      session.endTimer = setTimeout(() => closeRecognitionSession(session, true), 700);
+      session.endTimer = setTimeout(() => closeRecognitionSession(session, true), 1500);
       try { session.engine.stop(); } catch (error) {
         closeRecognitionSession(session, true);
       }
     };
-    if (naturalEnd) session.endTimer = setTimeout(stop, 350);
+    if (naturalEnd) session.endTimer = setTimeout(stop, 1200);
     else stop();
   }
   return session.whenClosed;
 }
 
-function scheduleHandsFreeRestart(delay = 200) {
+function scheduleHandsFreeRestart(delay = 600) {
   clearTimeout(restartTimer);
   restartTimer = null;
   if (!SpeechRecognition || !handsFreeMode || handsFreeNeedsTap || document.hidden || pageWasAway) return;
@@ -4370,7 +4368,7 @@ function scheduleHandsFreeRestart(delay = 200) {
     if (!handsFreeMode || handsFreeNeedsTap || document.hidden || pageWasAway) return;
     if (voiceNeedsActivation()) { updateHandsFreeButton(); return; }
     if (initializing || busy || voiceCommandPending || responseSpeaking) {
-      scheduleHandsFreeRestart(200);
+      scheduleHandsFreeRestart(500);
       return;
     }
     if (!activeRecognitionSession) startRecognitionNow();
@@ -4386,7 +4384,7 @@ function startRecognitionNow() {
     return;
   }
   if (initializing || busy || voiceCommandPending || responseSpeaking) {
-    scheduleHandsFreeRestart(200);
+    scheduleHandsFreeRestart(500);
     return;
   }
   if (activeRecognitionSession) return;
@@ -4412,7 +4410,6 @@ function startRecognitionNow() {
   recognition = engine;
   recognitionStartPending = true;
   microphoneStatus("solicitando escucha...");
-  setState("PREPARANDO ESCUCHA...");
   const current = () => !session.closed && activeRecognitionSession === session;
 
   engine.onstart = () => {
@@ -4422,7 +4419,7 @@ function startRecognitionNow() {
     recognitionRunning = true;
     if (!session.audioStarted) {
       microphoneStatus("iniciando captura...");
-      session.captureTimer = setTimeout(() => recognitionFailed(session, "capture-timeout"), 6500);
+      session.captureTimer = setTimeout(() => recognitionFailed(session, "capture-timeout"), 10000);
     }
   };
   engine.onaudiostart = () => {
@@ -4435,7 +4432,6 @@ function startRecognitionNow() {
     clearTimeout(session.captureTimer);
     clearTimeout(session.foregroundTimer);
     hasCapturedMicrophone = true;
-    recognitionFailures = 0;
     recognitionStartPending = false;
     recognitionRunning = true;
     session.audioStarted = true;
@@ -4446,7 +4442,6 @@ function startRecognitionNow() {
   engine.onaudioend = () => {
     if (!current()) return;
     session.audioStarted = false;
-    if (!responseSpeaking && !session.accepted) setState("PREPARANDO ESCUCHA...");
     microphoneStatus(session.accepted ? "pausado para responder" : "terminando escucha...");
     finishRecognitionCapture(session, true);
   };
@@ -4490,7 +4485,7 @@ function startRecognitionNow() {
     }
     microphoneStatus("pausado para responder");
     setState("PREPARANDO RESPUESTA...");
-    finishRecognitionCapture(session).then(async () => {
+    finishRecognitionCapture(session, true).then(async () => {
       if (turn !== voiceTurnId || !handsFreeMode || document.hidden || pageWasAway) return;
       // Dar tiempo al dispositivo para pasar de captura a reproducción.
       await new Promise(resolve => setTimeout(resolve, 180));
@@ -4515,7 +4510,7 @@ function startRecognitionNow() {
     }).catch(error => console.error("Error procesando la orden:", error)).finally(() => {
       if (turn !== voiceTurnId) return;
       voiceCommandPending = false;
-      scheduleHandsFreeRestart(200);
+      scheduleHandsFreeRestart(650);
     });
   };
   engine.onerror = event => {
@@ -4533,7 +4528,7 @@ function startRecognitionNow() {
       microphoneStatus("preparando siguiente escucha");
     }
   };
-  session.startTimer = setTimeout(() => recognitionFailed(session, "start-timeout"), 6500);
+  session.startTimer = setTimeout(() => recognitionFailed(session, "start-timeout"), 12000);
   if (fastForegroundAttempt) {
     // Un solo reintento anticipado al volver. Si el siguiente arranque es lento,
     // conserva los plazos completos de 12/10 s: no repetir abortos breves.
@@ -4619,7 +4614,7 @@ function activateHandsFreeFromTap() {
   clearTimeout(foregroundResumeTimer);
   foregroundResumeTimer = null;
   foregroundFastRetryPending = false;
-  if (voiceNeedsActivation()) {
+  if (voiceNeedsActivation() || speechNeedsTap) {
     // La primera voz sale directamente de este toque, antes de abrir el micrófono.
     prepareSpeechFromGesture();
   } else {
@@ -4655,7 +4650,7 @@ function pauseVoiceForBackground() {
   foregroundResumeTimer = null;
   closeRecognitionSession(activeRecognitionSession, true, false);
   if (activeSpeechJob) activeSpeechJob.finish("background", true);
-  if (handsFreeMode) { microphoneStatus("pausado mientras usas otra aplicación"); setState("EN PAUSA"); }
+  if (handsFreeMode) microphoneStatus("pausado mientras usas otra aplicación");
 }
 
 function resumeHandsFreeAfterForeground() {
@@ -4675,7 +4670,6 @@ function resumeHandsFreeAfterForeground() {
   }
   if (returnedFromBackground && hasCapturedMicrophone) {
     foregroundFastRetryPending = true;
-    recognitionFailures = 0;
   }
   // focus también se emite al usar controles; no interrumpir una sesión sana.
   if (activeRecognitionSession || responseSpeaking) return;
@@ -4685,7 +4679,7 @@ function resumeHandsFreeAfterForeground() {
   foregroundResumeTimer = setTimeout(() => {
     foregroundResumeTimer = null;
     scheduleHandsFreeRestart(100);
-  }, 100);
+  }, 350);
 }
 
 if (SpeechRecognition) {
@@ -4729,8 +4723,16 @@ function prepareSpeechFromGesture() {
     return Promise.resolve({ reason: "already-active", started: true, ended: true });
   }
   if (speechActivationPromise) return speechActivationPromise;
-  if (activeRecognitionSession) closeRecognitionSession(activeRecognitionSession, true, false);
-  voiceActivationAttempted = true;
+  if (activeRecognitionSession) {
+    // No hablar encima de una captura ni perder el gesto esperando una promesa.
+    // Este caso ocurre al activar la voz después de escuchar con la voz silenciada.
+    closeRecognitionSession(activeRecognitionSession, true, false);
+    speechNeedsTap = true;
+    microphoneStatus("pausado. Toca ACTIVAR VOZ o INICIAR VOZ Y ESCUCHA.");
+    updateHandsFreeButton();
+    updateSpeechButton();
+    return Promise.resolve({ reason: "capture-paused", started: false, ended: false });
+  }
   jemaAudio.src = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==";
   jemaAudio.play().catch(() => {});
   const epoch = ++speechActivationEpoch;
@@ -4740,22 +4742,21 @@ function prepareSpeechFromGesture() {
   const confirmation = speak("Soy Jema. La voz está activada.");
   speechActivationPromise = confirmation.then(result => {
     if (epoch !== speechActivationEpoch) return result;
-    const completed = result.started && result.ended;
+    const completed = result.reason === "end" && result.started && result.ended;
     if (completed && !document.hidden && !pageWasAway) {
       voiceSessionActivated = true;
       speechNeedsTap = false;
       updateSpeechButton();
       updateHandsFreeButton();
-      if (handsFreeMode) scheduleHandsFreeRestart(200);
+      if (handsFreeMode) scheduleHandsFreeRestart(650);
       else microphoneStatus("desactivado");
     } else if (!["background", "muted", "replaced"].includes(result.reason)) {
       voiceSessionActivated = false;
       speechNeedsTap = true;
       updateSpeechButton("no se pudo completar la activación. Toca REACTIVAR VOZ.");
       updateHandsFreeButton();
-      microphoneStatus("voz pendiente; recuperando escucha");
-      if (handsFreeMode) scheduleHandsFreeRestart(200);
-      else setState("TOCA REACTIVAR VOZ");
+      microphoneStatus("en espera de la activación de voz");
+      setState("TOCA REACTIVAR VOZ");
     }
     return result;
   }).finally(() => {
@@ -4816,7 +4817,7 @@ function speak(text, onFinished = null) {
     if (typeof onFinished === "function") {
       try { onFinished(); } catch (error) { console.error("Error al terminar la voz:", error); }
     }
-    if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(200);
+    if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(650);
   };
   if (!cleanText || !speakingEnabled || !("Audio" in window) || document.hidden || pageWasAway) {
     complete();
@@ -4841,17 +4842,16 @@ function speak(text, onFinished = null) {
     clearTimeout(job.endTimer);
     clearTimeout(job.monitorTimer);
     controller.abort();
-    jemaAudio.onplaying = jemaAudio.onended = jemaAudio.onerror = jemaAudio.ontimeupdate = null;
+    jemaAudio.onplaying = jemaAudio.onended = jemaAudio.onerror = null;
     jemaAudio.pause();
-    if (audioUrl) { jemaAudio.removeAttribute("src"); jemaAudio.load(); URL.revokeObjectURL(audioUrl); }
+    if (audioUrl) { jemaAudio.removeAttribute("src"); URL.revokeObjectURL(audioUrl); }
     if (activeSpeechJob === job) { activeSpeechJob = null; responseSpeaking = false; }
-    if (reason === "autoplay-blocked") {
+    if (!["end", "idle-without-end", "replaced", "muted", "background"].includes(reason)) {
       speechNeedsTap = true;
       voiceSessionActivated = false;
-    } else if (!["end", "replaced", "muted", "background"].includes(reason)) {
-      console.warn("Voz temporalmente no disponible:", reason);
+      console.warn("La voz necesita reactivación:", reason);
     }
-    updateSpeechButton(reason === "end" || reason === "replaced" || reason === "background" || reason === "muted" ? "" : reason === "autoplay-blocked" ? "toca REACTIVAR VOZ" : "audio no disponible; respuesta en pantalla");
+    updateSpeechButton();
     updateHandsFreeButton();
     if (!document.hidden && !pageWasAway && !busy && reason !== "replaced") setState("J.E.M.A. LISTO");
     complete();
@@ -4865,7 +4865,7 @@ function speak(text, onFinished = null) {
     if (job.done || activeSpeechJob !== job) return;
     if (document.hidden || pageWasAway) { job.finish("background", true); return; }
     try {
-      job.startTimer = setTimeout(() => job.finish("start-timeout", true), 15000);
+      job.startTimer = setTimeout(() => job.finish("start-timeout", true), 45000);
       const response = await fetch(WORKER_URL, {
         method: "POST", signal: controller.signal,
         headers: {"Content-Type": "application/json", "X-JARVIS-PASSWORD": getPassword()},
@@ -4878,28 +4878,15 @@ function speak(text, onFinished = null) {
       jemaAudio.onplaying = () => {
         if (job.done || job.started) return;
         job.started = true; clearTimeout(job.startTimer); speechNeedsTap = false;
-        voiceSessionActivated = true; voiceActivationAttempted = true;
         updateSpeechButton("hablando con voz oficial"); setState("J.E.M.A. HABLANDO...");
-        // Safari puede omitir ended al cambiar de sesión de audio. Vigilar avance real.
-        let lastTime = jemaAudio.currentTime, lastProgress = Date.now();
-        const monitor = () => {
-          if (job.done) return;
-          const time = jemaAudio.currentTime, duration = jemaAudio.duration;
-          if (jemaAudio.ended || (Number.isFinite(duration) && duration > 0 && time >= duration - 0.08 && jemaAudio.paused)) {
-            job.ended = true; job.finish("end"); return;
-          }
-          if (time > lastTime + 0.02) { lastTime = time; lastProgress = Date.now(); }
-          if (Date.now() - lastProgress > 6500) { job.finish("audio-stalled", true); return; }
-          job.monitorTimer = setTimeout(monitor, 250);
-        };
-        job.monitorTimer = setTimeout(monitor, 250);
+        job.endTimer = setTimeout(() => job.finish("end-timeout", true), 600000);
       };
       jemaAudio.onended = () => { job.ended = true; job.finish("end"); };
       jemaAudio.onerror = () => job.finish("audio-error", true);
       jemaAudio.src = audioUrl;
       await jemaAudio.play();
     } catch (error) {
-      if (!job.done) { console.warn("Voz oficial no disponible", error); job.finish(error?.name === "NotAllowedError" ? "autoplay-blocked" : "speech-error", true); }
+      if (!job.done) { console.warn("Voz oficial no disponible", error); job.finish("speech-error", true); }
     }
   };
   if (activeRecognitionSession) {
@@ -4923,7 +4910,7 @@ $("speak").addEventListener("click", () => {
     if (activeSpeechJob) activeSpeechJob.finish("muted", true);
     updateSpeechButton();
     updateHandsFreeButton();
-    scheduleHandsFreeRestart(200);
+    scheduleHandsFreeRestart(500);
   }
 });
 updateSpeechButton();
