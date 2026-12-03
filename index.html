@@ -4776,14 +4776,15 @@ function prepareSpeechFromGesture() {
   return speechActivationPromise;
 }
 
+let jemaSelectedVoice = null;
 function chooseSpanishVoice(synth) {
-  const voices = (synth.getVoices() || []).filter(voice => /^es([_-]|$)/i.test(voice.lang || ""));
-  // Primero la voz española predeterminada o una voz local ordinaria.
-  // No forzar una voz premium que aparezca en la lista pero no esté disponible.
-  return voices.find(voice => voice.default)
-    || voices.find(voice => voice.localService === true && !/premium|enhanced|mejorada/i.test(voice.name || ""))
-    || voices.find(voice => voice.localService === true)
-    || voices[0];
+  if (jemaSelectedVoice) return jemaSelectedVoice;
+  const voices = (synth.getVoices() || []).filter(v => /^es([_-]|$)/i.test(v.lang || ""));
+  const male = voices.filter(v => /\b(carlos|jorge|diego|juan|pablo|miguel|male|masculino)\b/i.test(v.name || "") && !/female/i.test(v.name || ""));
+  const score = v => (/carlos/i.test(v.name) ? 100 : /jorge/i.test(v.name) ? 80 : 0) + (/mejorada|enhanced/i.test(v.name) ? 15 : 0) + (/^es[-_]CO$/i.test(v.lang) ? 10 : 0) + (v.localService ? 5 : 0);
+  male.sort((a,b) => score(b)-score(a));
+  jemaSelectedVoice = male[0] || voices.find(v => v.default) || voices.find(v => v.localService) || voices[0] || null;
+  return jemaSelectedVoice;
 }
 
 /* La respuesta completa queda en pantalla; solo limpiamos lo que se pronuncia. */
