@@ -1,0 +1,19 @@
+{
+  "id": "./jema-laboratorio-4-test.html",
+  "name": "J.E.M.A. - Laboratorio",
+  "short_name": "JEMA LAB",
+  "start_url": "./jema-laboratorio-4-test.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101010",
+  "theme_color": "#101010",
+  "description": "Laboratorio de inteligencia personal JEMA para iPad A16",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
