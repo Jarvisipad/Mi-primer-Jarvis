@@ -2062,8 +2062,8 @@ body.jema-immersive .dashboard>.left-panel:not([hidden]),body.jema-immersive .da
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · LABORATORIO 4.0 · PRUEBAS</strong>
-        <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Activa el micrófono y la voz por separado.</div><div id="labVoice" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px">Voz oficial: pendiente de prueba.</div>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · LABORATORIO 4.1 · ESCUCHA SELECTIVA</strong>
+        <div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Activa manos libres y comienza cada orden con JEMA. La voz se activa por separado.</div><div id="labVoice" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px">Voz oficial: pendiente de prueba.</div>
       </div>
     </div>
     <section class="panel chat-panel jema-visual-panel" id="jemaImagesPanel" style="margin-top:15px" aria-label="Estudio Visual de J.E.M.A." hidden>
@@ -4132,7 +4132,7 @@ function closeRecognitionSession(session, abort = false, restart = true) {
     }
   }
   session.resolveClosed();
-  if (restart && !session.accepted) scheduleHandsFreeRestart(700);
+  if (restart && !session.accepted) scheduleHandsFreeRestart(150);
 }
 
 function recognitionFailed(session, code) {
@@ -4155,7 +4155,7 @@ function recognitionFailed(session, code) {
     return;
   }
   microphoneStatus(code === "no-speech" ? "preparando siguiente escucha" : "recuperando conexión...");
-  scheduleHandsFreeRestart(code === "foreground-timeout" ? 350 : code === "no-speech" ? 700 : 1400);
+  scheduleHandsFreeRestart(code === "no-speech" || code === "aborted" ? 150 : 450);
 }
 
 // Primero se deja terminar la frase. stop/abort solo son respaldos con plazo.
@@ -4164,18 +4164,18 @@ function finishRecognitionCapture(session, naturalEnd = false) {
   if (session.endTimer === null) {
     const stop = () => {
       if (session.closed) return;
-      session.endTimer = setTimeout(() => closeRecognitionSession(session, true), 1500);
+      session.endTimer = setTimeout(() => closeRecognitionSession(session, true), 700);
       try { session.engine.stop(); } catch (error) {
         closeRecognitionSession(session, true);
       }
     };
-    if (naturalEnd) session.endTimer = setTimeout(stop, 1200);
+    if (naturalEnd) session.endTimer = setTimeout(stop, 650);
     else stop();
   }
   return session.whenClosed;
 }
 
-function scheduleHandsFreeRestart(delay = 600) {
+function scheduleHandsFreeRestart(delay = 150) {
   clearTimeout(restartTimer);
   restartTimer = null;
   if (!SpeechRecognition || !handsFreeMode || handsFreeNeedsTap || document.hidden || pageWasAway) return;
@@ -4229,7 +4229,7 @@ function startRecognitionNow() {
     recognitionRunning = true;
     if (!session.audioStarted) {
       microphoneStatus("iniciando captura...");
-      session.captureTimer = setTimeout(() => recognitionFailed(session, "capture-timeout"), 10000);
+      session.captureTimer = setTimeout(() => recognitionFailed(session, "capture-timeout"), recognitionFailures === 0 ? 4500 : 8000);
     }
   };
   engine.onaudiostart = () => {
@@ -4246,8 +4246,9 @@ function startRecognitionNow() {
     recognitionRunning = true;
     session.audioStarted = true;
     session.everCaptured = true;
-    microphoneStatus("escuchando");
-    setState("ESCUCHANDO...");
+    recognitionFailures = 0;
+    microphoneStatus("en espera de JEMA");
+    setState("ESCUCHANDO ACTIVACIÓN · DI JEMA");
   };
   engine.onaudioend = () => {
     if (!current()) return;
@@ -4264,20 +4265,28 @@ function startRecognitionNow() {
       if (event.results[i].isFinal) { result = event.results[i]; break; }
     }
     if (!result) return;
-    const alternatives = Array.from(result).map(item => String(item.transcript || "").trim()).filter(Boolean);
+    // Solo la hipótesis principal puede activar JEMA. No seleccionar una alternativa
+    // secundaria para convertir una conversación ambiental en una orden.
+    const spokenText = String(result[0]?.transcript || "").trim();
+    const wake = parseJemaActivation(spokenText);
+    if (!wake) {
+      // No guardar, mostrar ni enviar la conversación ambiental al Worker.
+      recognitionFailures = 0;
+      microphoneStatus("en espera de JEMA");
+      finishRecognitionCapture(session);
+      return;
+    }
     const voiceAlternatives = Array.from(result).slice(0, 3).map(item => ({
-      transcript: String(item.transcript || "").trim(),
+      transcript: parseJemaActivation(item.transcript)?.command || "",
       confidence: typeof item.confidence === "number" && Number.isFinite(item.confidence) ? item.confidence : null
-    }));
-    const spokenText = (alternatives.find(isWakeTranscript) || alternatives[0] || "").trim();
-    if (!spokenText) return;
+    })).filter(item => item.transcript);
     session.accepted = true;
     clearTimeout(session.foregroundTimer);
     recognitionFailures = 0;
     voiceCommandPending = true;
     const turn = ++voiceTurnId;
-    const normalized = normalizeVoiceText(spokenText);
-    const stopCommand = /^(?:(?:jema|gema|yema|jarvis)\s+)?descansa(?:\s+(?:jema|gema|yema|jarvis))?$/i;
+    const normalized = normalizeVoiceText(wake.command);
+    const stopCommand = /^descansa$/i;
     if (stopCommand.test(normalized) || normalized === "apaga el microfono") {
       addMessage("user", spokenText);
       saveHandsFreePreference(false);
@@ -4296,12 +4305,12 @@ function startRecognitionNow() {
     }
     microphoneStatus("pausado para responder");
     setState("PREPARANDO RESPUESTA...");
-    finishRecognitionCapture(session, true).then(async () => {
+    finishRecognitionCapture(session).then(async () => {
       if (turn !== voiceTurnId || !handsFreeMode || document.hidden || pageWasAway) return;
       // Dar tiempo al dispositivo para pasar de captura a reproducción.
       await new Promise(resolve => setTimeout(resolve, 180));
       if (turn !== voiceTurnId || !handsFreeMode || document.hidden || pageWasAway) return;
-      if (isWakeTranscript(spokenText)) {
+      if (!wake.command) {
         addMessage("user", spokenText);
         const answer = await buildWakeGreeting();
         if (turn !== voiceTurnId || !handsFreeMode || document.hidden || pageWasAway) return;
@@ -4314,14 +4323,14 @@ function startRecognitionNow() {
         });
         await spoken;
       } else {
-        $("command").value = spokenText;
+        $("command").value = wake.command;
         await sendMessage({ input: { kind: "voice", alternatives: voiceAlternatives } });
         $("command").blur();
       }
     }).catch(error => console.error("Error procesando la orden:", error)).finally(() => {
       if (turn !== voiceTurnId) return;
       voiceCommandPending = false;
-      scheduleHandsFreeRestart(300);
+      scheduleHandsFreeRestart(120);
     });
   };
   engine.onerror = event => {
@@ -4339,10 +4348,10 @@ function startRecognitionNow() {
       microphoneStatus("preparando siguiente escucha");
     }
   };
-  session.startTimer = setTimeout(() => recognitionFailed(session, "start-timeout"), 12000);
+  session.startTimer = setTimeout(() => recognitionFailed(session, "start-timeout"), recognitionFailures === 0 ? 4500 : 8000);
   if (fastForegroundAttempt) {
     // Un solo reintento anticipado al volver. Si el siguiente arranque es lento,
-    // conserva los plazos completos de 12/10 s: no repetir abortos breves.
+    // amplía el plazo tras un fallo: no repetir abortos breves indefinidamente.
     session.foregroundTimer = setTimeout(() => {
       if (!current() || session.everCaptured || session.accepted || document.hidden || pageWasAway) return;
       if (!handsFreeMode || handsFreeNeedsTap || voiceCommandPending || busy || responseSpeaking) return;
@@ -4359,8 +4368,14 @@ function normalizeVoiceText(value) {
   return String(value || "").toLowerCase().normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
-function isWakeTranscript(value) {
-  return /^(?:(?:oye|hey)\s+)?(?:hola\s+)?(?:jema|gema|yema|jemma|gemma|hema|jarvis|jarvi)(?:\s+hola)?$/i.test(normalizeVoiceText(value));
+// Jema y Gema son homófonas en español; se aceptan como transcripción.
+// La activación debe estar al inicio y ser una palabra completa.
+function parseJemaActivation(value) {
+  const text = String(value || "").trim();
+  const match = text.match(/^[¿¡"“'\s]*(?:(?:oye|hey|hola)[,;:\s]+)?(?:jema|gema|jemma|gemma)(?=$|[\s,.;:!?¿¡"”'—–-])/iu);
+  if (!match) return null;
+  const command = text.slice(match[0].length).replace(/^[\s,.;:!?¿¡"”'—–-]+/, "").trim();
+  return {command: normalizeVoiceText(command) === "hola" ? "" : command};
 }
 
 async function buildWakeGreeting() {
@@ -4599,7 +4614,7 @@ function speak(text, onFinished = null) {
     if (typeof onFinished === "function") {
       try { onFinished(); } catch (error) { console.error("Error al terminar la voz:", error); }
     }
-    if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(300);
+    if (handsFreeMode && restartHandsFreeListening) restartHandsFreeListening(120);
   };
   if (!cleanText || !speakingEnabled || !("Audio" in window) || document.hidden || pageWasAway) {
     complete();
@@ -4623,7 +4638,7 @@ function speak(text, onFinished = null) {
     job.done = true;
     clearTimeout(job.startTimer);
     clearTimeout(job.endTimer);
-    clearTimeout(job.monitorTimer);
+    clearInterval(job.monitorTimer);
     controller.abort();
     jemaAudio.onplaying = jemaAudio.onended = jemaAudio.onerror = null;
     jemaAudio.pause();
@@ -4663,6 +4678,15 @@ function speak(text, onFinished = null) {
         job.started = true; clearTimeout(job.startTimer); speechNeedsTap = false; voiceSessionActivated = true; labVoiceError = "";
         updateSpeechButton("hablando con voz oficial"); setState("J.E.M.A. HABLANDO...");
         job.endTimer = setTimeout(() => job.finish("end-timeout", true), 600000);
+        // Safari puede omitir ended. Solo liberar al confirmar fin real del audio.
+        job.monitorTimer = setInterval(() => {
+          if (job.done || activeSpeechJob !== job) return;
+          const duration = jemaAudio.duration;
+          if (jemaAudio.ended || (jemaAudio.paused && Number.isFinite(duration) && duration > 0 && jemaAudio.currentTime >= duration - 0.08)) {
+            job.ended = true;
+            job.finish("end");
+          }
+        }, 250);
       };
       jemaAudio.onended = () => { job.ended = true; job.finish("end"); };
       jemaAudio.onerror = () => job.finish("audio-error", true);
