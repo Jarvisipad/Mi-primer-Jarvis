@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#020916">
 <meta name="description" content="J.E.M.A. — interfaz holográfica de inteligencia personal.">
-<title>J.E.M.A. | Laboratorio 5.0.3</title>
+<title>J.E.M.A. | Laboratorio 5.0.6</title>
 
 <style>
 :root {
@@ -2318,7 +2318,7 @@ body.jema5-shell .jema5-drawer:not([hidden]),body.jema5-shell #jema5SearchGaller
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · LABORATORIO 5.0.3 · NÚCLEO HOLOGRÁFICO</strong>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · LABORATORIO 5.0.6 · NÚCLEO HOLOGRÁFICO</strong>
         <div id="whisperStatus" role="status" style="margin:6px 0;color:#ffe1a0;font-size:13px">Di JEMA una vez para abrir e iniciar la conversación mediante Atajos, o toca INICIAR CONVERSACIÓN. Haz preguntas seguidas sin repetir el nombre. Di DESCANSA o pulsa FINALIZAR para detener la escucha. Durante la conversación pueden captarse voces cercanas y las frases detectadas se transcriben con Groq.</div><div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca el núcleo para conversar; di JEMA desde inicio para abrir mediante Atajos. Usa el manos libres antiguo solo como alternativa.</div><div id="labVoice" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px">Voz: pendiente de prueba.</div>
       </div>
     </div>
@@ -2456,7 +2456,7 @@ body.jema5-shell .jema5-drawer:not([hidden]),body.jema5-shell #jema5SearchGaller
     <div style="color:#78a9c2;font-size:12px;line-height:2">
       <div>Dispositivo: iPad</div>
       <div>Asistente: J.E.M.A.</div>
-      <div>Versión: 5.0</div>
+      <div>Versión: 5.0.6</div>
       <div>Conexión: Cloudflare</div>
     </div>
     <div class="section-title" style="margin-top:25px">ACCESOS RÁPIDOS</div>
@@ -3398,6 +3398,14 @@ const atajos = {
   whatsapp: "JARVIS - Abrir WhatsApp",
   enviarWhatsApp: "JARVIS - WhatsApp Voz",
   spotify: "JEMASpotify",
+  spotify_open: "JEMA - Abrir Spotify",
+  youtube: "JEMA - Abrir YouTube",
+  musica: "JEMA - Abrir Musica",
+  mensajes: "JEMA - Abrir Mensajes",
+  camara: "JEMA - Abrir Camara",
+  fotos: "JEMA - Abrir Fotos",
+  calendario: "JEMA - Abrir Calendario",
+  recordatorios: "JEMA - Abrir Recordatorios",
 gmail: "JEMAGmail",
 outlook: "JEMAOutlook",
 bluradio: "JEMABluradio"
@@ -3445,7 +3453,7 @@ function resolveDirectCommand(rawText) {
   const hasSendVerb = /\b(?:envia|enviar|enviale|manda|mandar|mandale|escribe|escribir|escribile)\b/i.test(normalized);
   const hasMessageWord = /\b(?:mensaje|whatsapp|watsapp|wasap|guasap)\b/i.test(normalized);
 
-  if (hasWhatsApp && hasSendVerb && hasMessageWord) {
+  if (hasWhatsApp && hasSendVerb && hasMessageWord && /^(?:(?:jema|gema|oye|por favor|puedes|podrias|me puedes)\s+)*(?:envia|enviar|enviale|manda|mandar|mandale|escribe|escribir|escribile)\b/.test(normalized)) {
     const recipientMatch = normalized.match(
       /\b(?:al|a|para)\s+(?:(?:el|la)\s+)?(?:(?:contacto|persona)\s+)?(.+?)(?=\s+(?:y\s+(?:dile|escribele|escribile|cuentale|indicale|comunicale)|con\s+(?:el|este)?\s*(?:mensaje|texto)|diciendole|que\s+diga|(?:un|el|este|ese)\s+(?:mensaje|whatsapp)|mensaje\s+que\s+diga|texto\s+que\s+diga|el\s+mensaje\s+es|el\s+texto\s+es)\b|$)/i
     );
@@ -3462,66 +3470,24 @@ function resolveDirectCommand(rawText) {
 
     return { type: "send_whatsapp", recipient };
   }
-    // ABRIR GMAIL, OUTLOOK Y BLU RADIO
-  if (/\b(?:abre|abrir|inicia|iniciar|ejecuta|ejecutar)\b/i.test(normalized)) {
-    if (/\bgmail\b/i.test(normalized)) {
-      return { type: "open_app", app: "gmail", label: "Gmail" };
-    }
-
-    if (/\boutlook\b/i.test(normalized)) {
-     return { type: "open_app", app: "outlook", label: "Outlook" };
-    }
-
-    if (/\b(?:blu\s*radio|bluradio)\b/i.test(normalized)) {
-      return { type: "open_app", app: "bluradio", label: "Blu Radio" };
-    }
+  return jema606Command(normalized);
+}
+function jema606Command(n){
+  n=n.replace(/^(?:(?:oye|hey|jema|gema|por favor)\s+)*/, '').replace(/^(?:puedes|podrias|me puedes|quiero que|necesito que)\s+/, '').replace(/\s+por favor$/, '');
+  const music=n.match(/^(busca|buscar|buscame|reproduce|reproducir|reproduzca|pon|poner|escucha|escuchar|quiero escuchar)\s+(.+)$/);
+  if(music && (/\bspotify\b/.test(music[2]) || /^(?:mi|mis)\s+(?:playlist|play list|lista de reproduccion)\b/.test(music[2]))){
+    let q=music[2].replace(/^en spotify\s*/, '').replace(/\s+en spotify(?=\s|$)/g,' ').replace(/\s+de spotify$/,'').trim();
+    const type=/^(?:(?:mi|mis|la|el|una?)\s+)*(?:playlist|play list|lista(?: de reproduccion)?)(?:\s|$)/.test(q)?'playlist':/^(?:(?:mi|el|un)\s+)*album(?:\s|$)/.test(q)?'album':'track';
+    const saved=/^(?:mi|mis)\s+/.test(q)||/\bguardad[oa]s?\b/.test(q);
+    q=q.replace(/^(?:(?:mi|mis|la|el|una?)\s+)*(?:cancion|tema|album|playlist|play list|lista(?: de reproduccion)?)(?:\s+guardad[oa]s?)?(?:\s+(?:llamad[oa]|titulad[oa]))?\s*/, '').replace(/\s+guardad[oa]s?$/, '').trim();
+    return {type:!q?'spotify_missing_query':/^busc/.test(music[1])?'spotify_search':'spotify_play',query:q,media:type,saved};
   }
-  // BÚSQUEDA DE MÚSICA EN SPOTIFY
-  if (
-    /\bspotify\b/i.test(normalized) &&
-    /\b(?:busca|buscar|pon|reproduce|reproducir|escucha|escuchar)\b/i.test(normalized)
-  ) {
-    let query = normalized
-      .replace(/^(?:(?:por favor|oye|hey)\s+)*/i, "")
-      .replace(/^(?:busca|buscar|pon|reproduce|reproducir|escucha|escuchar)\s+/i, "")
-      .replace(/^en\s+spotify\s+/i, "")
-      .replace(/\s+(?:en|de)\s+spotify$/i, "")
-      .trim();
-
-    if (!query) return { type: "spotify_missing_query" };
-    return { type: "spotify_search", query };
-  }
-  // Solo interpreta como orden una construcción imperativa; "¿cómo abro Safari?" es una pregunta.
-  const openPrefix = /^(?:(?:por favor|oye|hey)\s+)*(?:(?:quiero|necesito|puedes|podrias)\s+(?:que\s+)?)?(?:abre|abras|abrir|abreme|abrirme|inicia|inicies|iniciar|ejecuta|ejecutar|lanza|lanzar|muestra|mostrar)\s+/i;
-  if (!openPrefix.test(normalized)) return null;
-
-  const target = normalized.replace(openPrefix, "").trim();
-  const appDefinitions = [
-    { key: "safari", label: "Safari", aliases: ["safari", "navegador", "internet"] },
-    { key: "mapas", label: "Mapas", aliases: ["mapas", "mapa", "apple maps"] },
-    { key: "whatsapp", label: "WhatsApp", aliases: ["whatsapp", "watsapp", "wasap", "guasap"] }
-  ];
-
-  const foundApps = appDefinitions.filter(app =>
-    app.aliases.some(alias => new RegExp("\\b" + alias.replace(/\s+/g, "\\s+") + "\\b", "i").test(target))
-  );
-  if (foundApps.length > 1) {
-    return { type: "multiple_apps", apps: foundApps.map(app => app.label) };
-  }
-
-  let cleanTarget = target
-    .replace(/^(?:la|el|mi)\s+(?:aplicacion|app)(?:\s+de)?\s+/, "")
-    .replace(/^(?:el|mi)\s+navegador\s+/, "")
-    .replace(/^(?:la|el|mi)\s+/, "")
-    .replace(/\s+(?:por favor|porfa|ahora|ya|un momento)$/, "")
-    .trim();
-
-  const selectedApp = appDefinitions.find(app =>
-    app.aliases.some(alias => cleanTarget === alias)
-  );
-
-  if (!selectedApp) return null;
-  return { type: "open_app", app: selectedApp.key, label: selectedApp.label };
+  const open=n.match(/^(?:abre|abrir|abras|abreme|inicia|iniciar|ejecuta|ejecutar|lanza|lanzar)\s+(.+)$/);
+  if(!open)return null;
+  const target=open[1].replace(/^(?:(?:la|el|mi)\s+)?(?:app|aplicacion)(?:\s+de)?\s+/,'').replace(/^(?:la|el|mi)\s+/,'').replace(/\s+(?:ahora|ya)$/,'').trim();
+  const apps=[['spotify_open','Spotify','spotify'],['bluradio','Blu Radio','blu radio|bluradio|blue radio'],['safari','Safari','safari|navegador'],['mapas','Mapas','mapas|mapa|apple maps'],['whatsapp','WhatsApp','whatsapp|watsapp|wasap|guasap'],['gmail','Gmail','gmail'],['outlook','Outlook','outlook'],['youtube','YouTube','youtube|you tube'],['musica','Música','musica|apple music'],['mensajes','Mensajes','mensajes'],['camara','Cámara','camara'],['fotos','Fotos','fotos'],['calendario','Calendario','calendario'],['recordatorios','Recordatorios','recordatorios']];
+  const a=apps.find(a=>a[2].split('|').includes(target));
+  return a?{type:'open_app',app:a[0],label:a[1]}:{type:'unknown_app',label:target};
 }
 
 function isExplicitMemoryRequest(text) {
@@ -4003,14 +3969,24 @@ async function sendMessage(options = {}) {
       ejecutarAtajoJarvis("enviarWhatsApp", directCommand.recipient);
       return;
     }
-    if (directCommand.type === "spotify_search") {
-      const answer = "Buscando " + directCommand.query + " en Spotify.";
-      addMessage("assistant", answer);
-      setState("ABRIENDO SPOTIFY...");
-      ejecutarAtajoJarvis("spotify", directCommand.query);
+    if (directCommand.type === "spotify_search" || directCommand.type === "spotify_play") {
+      busy=true; $("send").disabled=true;
+      try {
+        if(directCommand.type==='spotify_search' && !jema606Spotify.connected()){
+          addMessage('assistant','Solicitando la búsqueda en Spotify: '+directCommand.query+'.');
+          location.href='https://open.spotify.com/search/'+encodeURIComponent(directCommand.query);return;
+        }
+        const answer=await jema606Spotify.run(directCommand);
+        addMessage('assistant',answer);setState('J.E.M.A. LISTO');
+        if(directCommand.type!=='spotify_play')await speak(answer);
+        else if(!answer.startsWith('Spotify confirmó'))await speak(answer);
+      }catch(e){const answer='Spotify: '+e.message;addMessage('assistant',answer);await speak(answer);}
+      finally{busy=false;$("send").disabled=false;}
       return;
     }
-
+    if(directCommand.type==='unknown_app'){
+      const answer='No tengo configurada la aplicación '+directCommand.label+'. No abriré otra aplicación.';addMessage('assistant',answer);await speak(answer);return;
+    }
     if (directCommand.type === "spotify_missing_query") {
       const answer = "¿Qué canción o artista quieres buscar en Spotify?";
       addMessage("assistant", answer);
@@ -4020,7 +3996,7 @@ async function sendMessage(options = {}) {
     }
     if (directCommand.type === "open_app") {
       const shortcutKey = directCommand.app;
-      const answer = "Abriendo " + directCommand.label + ".";
+      const answer = "Solicitando al iPad abrir " + directCommand.label + ".";
       addMessage("assistant", answer);
       setState("ABRIENDO " + directCommand.label.toUpperCase() + "...");
       ejecutarAtajoJarvis(shortcutKey);
@@ -4292,13 +4268,18 @@ labSaveHistory(conversation.slice(-2));
   }
 }
 
-$("send").addEventListener("click", async () => {
-  sendMessage();
-});
+async function jemaSendWithVoice(){
+  if(busy||initializing||!$("command").value.trim())return;
+  if(speakingEnabled&&(!voiceSessionActivated||speechNeedsTap)){
+    await prepareSpeechFromGesture();
+  }
+  return sendMessage();
+}
+$("send").addEventListener("click", jemaSendWithVoice);
 $("command").addEventListener("keydown", async event => {
   if (event.key === "Enter") {
     event.preventDefault();
-    sendMessage();
+    void jemaSendWithVoice();
   }
 });
 
@@ -4864,7 +4845,7 @@ function prepareSpeechFromGesture() {
   setState("ACTIVANDO LA VOZ...");
   microphoneStatus("esperando a que termine la confirmación de voz");
   // No vacío, volumen cero, cancelación inmediata, await ni temporizador antes de speak().
-  const confirmation = speak("Soy Jema. Estoy lista.");
+  const confirmation = speak("Soy Jema. Estoy lista.", null, true);
   speechActivationPromise = confirmation.then(result => {
     if (epoch !== speechActivationEpoch) return result;
     const completed = result.reason === "end" && result.started && result.ended;
@@ -4902,7 +4883,7 @@ try { const saved = JSON.parse(localStorage.getItem("JEMA43_VOICE_PREFS") || "{}
 function selectLocalVoice(voices) {
   const spanish = voices.filter(v => /^es(?:[-_]|$)/i.test(v.lang));
   const female = v => /paulina|monica|mónica|marisol|luciana|ximena|sofia|sofía|helena|laura|elena|female|mujer|paloma|isabela|catalina|camila|sabina|dalia|salome|salomé|angelica|angélica|valentina|esperanza|andrea|lola|maria|maría/i.test(v.name);
-  return spanish.find(v=>v.voiceURI===voicePrefs.uri) || spanish.find(v => female(v) && /^es[-_]CO$/i.test(v.lang)) || spanish.find(female) || null;
+  return spanish.find(v=>v.voiceURI===voicePrefs.uri) || spanish.find(v => female(v) && /^es[-_]CO$/i.test(v.lang)) || spanish.find(female) || spanish.find(v=>/^es[-_]CO$/i.test(v.lang)) || spanish.find(v=>v.localService) || spanish[0] || null;
 }
 function saveVoicePrefs(){try{localStorage.setItem("JEMA43_VOICE_PREFS",JSON.stringify(voicePrefs));}catch(_){}}
 const voicePanel = document.createElement("div");
@@ -5017,7 +4998,7 @@ function speak(text,onFinished=null,forceLocal=false){
       if(document.hidden||pageWasAway){job.finish('background',true);return;}
       if(i===chunks.length){job.ended=true;job.finish('end');return;}
       timers();const chunk=chunks[i],u=new SpeechSynthesisUtterance(chunk);job.utterance=u;
-      if(voice)u.voice=voice;u.lang=voice?voice.lang:'es-CO';u.rate=rate;u.pitch=pitch;
+      if(voice)u.voice=voice;u.lang=voice?voice.lang:'es-CO';u.rate=rate;u.pitch=pitch;u.volume=1;
       let started=false,ended=false,idle=0,startedAt=0;
       function advance(){if(job.done||ended||job.utterance!==u)return;ended=true;timers();u.onstart=u.onend=u.onerror=null;i++;job.nextTimer=setTimeout(next,40);}
       u.onstart=()=>{
@@ -5034,9 +5015,9 @@ function speak(text,onFinished=null,forceLocal=false){
           if(idle>=3){if(elapsed>=Math.max(350,chunk.length*22/rate))advance();else job.finish('speech-error',true);}
         },200);
       };
-      u.onend=advance;u.onerror=()=>{if(!job.done&&job.utterance===u)job.finish('speech-error',true);};
+      u.onend=advance;u.onerror=e=>{if(!job.done&&job.utterance===u){micLog('local-speech-error',String(e.error||'unknown'));job.finish('speech-error',true);}};
       job.startTimer=setTimeout(()=>job.finish('start-timeout',true),8000);
-      try{localSynth.speak(u);}catch(_){job.finish('speech-error',true);}
+      try{if(localSynth.paused)localSynth.resume();localSynth.speak(u);localSynth.resume();}catch(_){job.finish('speech-error',true);}
     };next();
   };
   const play=async()=>{
@@ -5578,7 +5559,7 @@ const jema49Capture = (() => {
     clearTimeout(j.openTimer);clearTimeout(j.maxTimer);clearTimeout(j.meterTimer);clearInterval(j.meter);
     for(const n of [j.source,j.analyser,j.gain])try{n?.disconnect();}catch(_){}
     stopTracks(j);
-    if(!j.auto&&job===j&&context?.state==='running')void context.suspend().catch(()=>{});
+    if(job===j&&context?.state==='running')void context.suspend().catch(()=>{});
   }
   function reset(j){cleanupCapture(j);if(job!==j)return;job=null;microphoneStatus('en espera');button.disabled=false;button.textContent='🎙 GRABAR ORDEN (WHISPER)';cancel.hidden=true;cancel.style.display='none';}
   function report(j,outcome){if(j.reported)return;j.reported=true;j.onOutcome(outcome);}
@@ -5658,12 +5639,16 @@ const jema49Capture = (() => {
           const result=await api('transcribe_audio',{audio,mime});micLog('whisper-transcribe-end');
           if(j.cancelled||job!==j||document.hidden||!j.allowed())return;
           const raw=String(result.text||'').trim();const wake=parseJemaActivation(raw);const text=wake?wake.command:raw;
-          if(!text||text.length>1200||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)){note('No se reconoció una pregunta válida.');return;}
+          if(!text||text.length>1200||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)){note('No se reconoció una pregunta válida.');if(auto)outcome='retry';return;}
           if(auto&&jema49StopPhrase(text)){note('Conversación finalizada.');outcome='user-stop';return;}
           if($('command').value.trim()){note('Hay texto pendiente. No lo sustituí.');return;}
+          // A doubtful automatic transcript must never become a blocking chat draft.
+          if(auto&&!autoSend){
+            outcome='retry';note('No entendí bien. Puedes repetir tu pregunta.');return;
+          }
           $('command').value=text;
           if(autoSend&&!j.reviewOrder(text)&&!busy&&!initializing&&!responseSpeaking){dispatchText=text;note('Pregunta reconocida. Procesando…');}
-          else {outcome='review';note('Texto reconocido. Revísalo y pulsa ENVIAR. La conversación se pausó.');}
+          else {outcome='review';if(auto)jema505VoiceDraft=text;note('Orden que requiere confirmación. Revísala y pulsa ENVIAR, o DESCARTAR Y ESCUCHAR.');}
         }catch(e){if(!j.cancelled&&job===j)note('No se pudo transcribir: '+(e.message||'error de audio'));}
         finally{reset(j);if(!busy&&!responseSpeaking&&!document.hidden)setState('J.E.M.A. EN ESPERA');if(!dispatchText)report(j,outcome);}
         if(dispatchText&&!document.hidden&&!pageWasAway&&$('command').value===dispatchText&&!busy&&!responseSpeaking&&j.allowed()){
@@ -5671,7 +5656,7 @@ const jema49Capture = (() => {
           try{await sendMessage({input:{kind:'voice',alternatives:[]}});outcome='answered';note('Pregunta procesada. Espera la siguiente escucha.');}
           catch(_){note('No se pudo procesar la pregunta.');outcome='stopped';}
           finally{voiceCommandPending=false;$('command').blur();report(j,outcome);}
-        } else if(dispatchText)report(j,'stopped');
+        } else if(dispatchText){if($('command').value===dispatchText)$('command').value='';report(j,'stopped');}
       };
       j.recorder.start();button.disabled=false;button.textContent='■ TERMINAR GRABACIÓN';
       setState('ESCUCHANDO · HABLA AHORA');microphoneStatus('grabando con Whisper');note(auto?'Te escucho. Haz tu pregunta; terminaré al detectar una pausa.':'Grabando. Habla y toca TERMINAR (máximo 15 segundos).');micLog('whisper-record-start',auto?'shortcut':'tap');
@@ -5693,15 +5678,16 @@ function jema49StopPhrase(text){
   return /^(?:(?:jema|gema) )?(?:descansa|deja de escuchar|deja de grabar|pausa la escucha|deten la escucha|termina la conversacion|finaliza la conversacion)(?: por favor)?$/.test(normalizeVoiceText(text));
 }
 function jema49Ready(f){return !f.hidden&&!f.away&&!f.busy&&!f.initializing&&!f.speaking&&!f.speechJob&&!f.activation&&!f.commandPending&&!f.capturing&&!f.draft;}
-function jema49NeedsReview(text){
+function jema505ProtectedOrder(text){
   const n=normalizeVoiceText(text).replace(/^(?:por favor|puedes|podrias|me puedes) +/, '');
-  if(!!resolveDirectCommand(text)||!!jemaImageIntent(text)||shouldExtractPersonalFacts(text)||!!pendingTrafficOrigin||/\b(?:elimina|borra|cancela|programa|agenda|crea|guarda|envia|manda|compra|paga|publica|abre|ejecuta|activa|desactiva|recuerda|modifica)\b/i.test(n))return true;
-  const question=/^(?:que|cual(?:es)?|cuanto(?:s|a|as)?|como|donde|cuando|quien(?:es)?|por que|para que|es|hay|tiene|son)\b/i.test(n);
-  const follow=/^(?:y\s+(?:el|la|los|las|mi|mis|de|en|cuanto|que|como|cual|quien|donde)|continua$|explicame mas$|dime mas$)/i.test(n);
-  const info=/^(?:explicame|explica|detallame|describe|dime|cuentame|hablame)\b|^(?:dame|quiero|necesito) (?:una? )?(?:informacion|explicacion|respuesta|descripcion|resumen|definicion|datos)\b/i.test(n);
-  const images=/^(?:muestrame|muestra|busca|buscame|ensename|quiero ver)\s+(?:(?:una|unas|la|las)\s+)?(?:imagenes|imagen|fotos|foto|fotografias|fotografia)\s+(?:de|del|sobre)\s+.+/i.test(n);
-  return !(question||follow||info||images);
+  const direct=resolveDirectCommand(text);
+  if(direct)return direct.type==='send_whatsapp'||direct.type==='whatsapp_missing_contact';
+  if(/^(?:que|cual|como|cuando|donde|quien|por que|para que|de que|en que|por donde|cuanto)\b/.test(n))return false;
+  return !!jemaImageIntent(text)||shouldExtractPersonalFacts(text)||/^(?:elimina|eliminar|borra|borrar|cancela|cancelar|programa|agenda|crea|guarda|envia|enviar|manda|mandar|compra|paga|publica|ejecuta|activa|desactiva|recuerda|modifica)\b/i.test(n);
 }
+function jema49NeedsReview(text){return jema505ProtectedOrder(text);}
+let jema505VoiceDraft=null;
+$('command').addEventListener('input',()=>{jema505VoiceDraft=null;});
 const jema49Conversation=(()=>{
   const button=$('jemaConversation'), status=$('whisperStatus');
   let session=null, timer=null, limitTimer=null;
@@ -5717,7 +5703,14 @@ const jema49Conversation=(()=>{
   function outcome(id,result){
     if(session!==id)return;
     micLog('conversation-turn',result);
-    if(result==='answered'){schedule(id,200);return;}
+    if(result==='answered'){id.retries=0;schedule(id,200);return;}
+    if(result==='retry'){
+      id.retries=(id.retries||0)+1;
+      if(id.retries>3){stop('No logré entenderte. Toca ESCUCHAR para intentarlo nuevamente.');return;}
+      status.textContent='No entendí bien. ¿Puedes repetirlo?';
+      void speak('Disculpa, Emiro, no entendí bien. ¿Puedes repetirlo?').finally(()=>{if(session===id)schedule(id,300);});
+      return;
+    }
     if(result==='user-stop')stop('Conversación finalizada. Di JEMA para comenzar otra.');
     else if(result==='review')stop('Conversación pausada. Revisa el texto y pulsa ENVIAR.');
     else stop('',true);
@@ -5807,6 +5800,26 @@ function immersive(on){document.body.classList.toggle('jema-immersive',on);mode.
 mode.addEventListener('click',()=>immersive(!document.body.classList.contains('jema-immersive')));lb.addEventListener('click',()=>panel(left,lb,left.hidden));rb.addEventListener('click',()=>panel(right,rb,right.hidden));immersive(true);})();
 </script>
 <script>
+const jema606Spotify=(()=>{
+  const key='jemaSpotify606', store=sessionStorage, redirect=location.origin+location.pathname;
+  let tokens=null; try{tokens=JSON.parse(store.getItem(key+'tokens')||'null');}catch(_){}
+  let selected=localStorage.getItem(key+'device')||'';let ui;
+  const client=()=>localStorage.getItem(key+'client')||'';
+  function save(t){tokens=t;store.setItem(key+'tokens',JSON.stringify(t));}
+  const b64=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const random=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
+  async function exchange(data){const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});if(!r.ok)throw Error('No se pudo autorizar Spotify ('+r.status+'). Revisa el Client ID y la URL registrada.');const t=await r.json();save({...t,refresh_token:t.refresh_token||tokens?.refresh_token,expires:Date.now()+t.expires_in*1000});}
+  async function login(){const id=client();if(!/^[a-f0-9]{32}$/i.test(id))throw Error('Introduce el Client ID de tu aplicación Spotify.');const verifier=random(),state=random();store.setItem(key+'oauth',JSON.stringify({verifier,state,id}));const challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));location.assign('https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:id,response_type:'code',redirect_uri:redirect,state,code_challenge_method:'S256',code_challenge:challenge,scope:'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read'}));}
+  async function callback(){const u=new URL(location.href);if(!u.searchParams.has('code')&&!u.searchParams.has('error'))return;let pending;try{pending=JSON.parse(store.getItem(key+'oauth')||'null');}catch(_){}if(!pending)return;const code=u.searchParams.get('code'),state=u.searchParams.get('state');store.removeItem(key+'oauth');for(const k of ['code','state','error'])u.searchParams.delete(k);history.replaceState(null,'',u);if(!code||state!==pending.state||pending.id!==client())throw Error('Autorización cancelada o inválida.');await exchange({grant_type:'authorization_code',code,redirect_uri:redirect,client_id:pending.id,code_verifier:pending.verifier});}
+  async function apiSpotify(path,method='GET',body){if(!tokens)throw Error('Vincula tu cuenta en Ajustes > Spotify.');if(tokens.expires<Date.now()+60000){if(!tokens.refresh_token)throw Error('Vuelve a vincular Spotify.');await exchange({grant_type:'refresh_token',refresh_token:tokens.refresh_token,client_id:client()});}const r=await fetch('https://api.spotify.com/v1'+path,{method,headers:{Authorization:'Bearer '+tokens.access_token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});if(r.status===204)return null;if(!r.ok)throw Error(({401:'Vuelve a vincular Spotify.',403:'Spotify rechazó la acción. Comprueba Premium, permisos y dispositivo.',404:'Abre Spotify en el iPad y selecciona nuevamente el dispositivo en Ajustes.',429:'Spotify limitó las solicitudes. Intenta más tarde.'})[r.status]||'Error HTTP '+r.status);return r.json();}
+  const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  async function itemsFor(c){if(c.media==='playlist'&&c.saved){let rows=[],path='/me/playlists?limit=50';for(let i=0;path&&i<20;i++){const r=await apiSpotify(path);rows.push(...(r.items||[]).filter(Boolean));path=r.next?new URL(r.next).pathname.replace(/^\/v1/,'')+new URL(r.next).search:null;}return rows;}const r=await apiSpotify('/search?'+new URLSearchParams({q:c.query,type:c.media,limit:'10'}));return r[c.media+'s']?.items?.filter(Boolean)||[];}
+  async function run(c){const rows=await itemsFor(c);const q=norm(c.query);let matches=rows.filter(x=>norm(x.name)===q||norm(x.name+' '+(x.artists||[]).map(a=>a.name).join(' '))===q);if(!matches.length)return 'No encontré una coincidencia exacta para '+c.query+'. Prueba con el nombre completo y el artista.';if(matches.length>1){const unique=[...new Map(matches.map(x=>[x.uri,x])).values()];matches=unique;}if(matches.length!==1)return 'Encontré varias coincidencias para '+c.query+'. Indica el artista o un nombre de lista único.';const item=matches[0];if(c.type==='spotify_search'){const url=item.external_urls?.spotify;if(url&&/^https:\/\/open\.spotify\.com\//.test(url)){location.href=url;return 'Encontré '+item.name+'. Solicité abrir su ficha en Spotify.';}return 'Encontré '+item.name+', pero no tengo un enlace válido.';}
+    if(!selected)throw Error('En Ajustes > Spotify, actualiza dispositivos y selecciona tu iPad.');const devices=(await apiSpotify('/me/player/devices')).devices||[];const device=devices.find(d=>d.id===selected&&!d.is_restricted);if(!device)throw Error('El dispositivo seleccionado no está disponible. Abre Spotify en el iPad y actualiza dispositivos.');const body=c.media==='track'?{uris:[item.uri]}:{context_uri:item.uri};await apiSpotify('/me/player/play?device_id='+encodeURIComponent(selected),'PUT',body);return 'Spotify confirmó la orden de reproducción de '+item.name+' en '+device.name+'.';}
+  function panel(){const box=document.createElement('section');box.style.cssText='border:1px solid #b98c3e;padding:12px;margin:12px 0;border-radius:12px';box.innerHTML='<strong>SPOTIFY · REPRODUCCIÓN</strong><p>Vincula Spotify Premium y selecciona el iPad. No se guarda ninguna clave secreta.</p><label>Client ID <input type="text" autocomplete="off" spellcheck="false" id="jemaSpotifyClient"></label><p>URL de redirección para Spotify:</p><code id="jemaSpotifyRedirect" style="overflow-wrap:anywhere"></code><p><button type="button" id="jemaSpotifyLink">VINCULAR SPOTIFY</button> <button type="button" id="jemaSpotifyUnlink">DESCONECTAR</button></p><button type="button" id="jemaSpotifyDevices">ACTUALIZAR DISPOSITIVOS</button><select id="jemaSpotifyDevice" aria-label="Dispositivo Spotify"><option value="">Selecciona el iPad</option></select><p role="status" id="jemaSpotifyStatus"></p>';const el=id=>box.querySelector('#'+id);ui=el('jemaSpotifyStatus');const status=t=>ui.textContent=t;const input=el('jemaSpotifyClient');input.value=client();el('jemaSpotifyRedirect').textContent=redirect;el('jemaSpotifyLink').onclick=()=>{const id=input.value.trim();if(id!==client()){save(null);selected='';localStorage.removeItem(key+'device');}localStorage.setItem(key+'client',id);login().catch(e=>status(e.message));};el('jemaSpotifyUnlink').onclick=()=>{save(null);selected='';localStorage.removeItem(key+'device');el('jemaSpotifyDevice').value='';status('Spotify desconectado de JEMA.');};const select=el('jemaSpotifyDevice');select.onchange=()=>{selected=select.value;localStorage.setItem(key+'device',selected);};el('jemaSpotifyDevices').onclick=async()=>{try{const r=await apiSpotify('/me/player/devices');select.replaceChildren(new Option('Selecciona el iPad',''));for(const d of r.devices||[]){if(d.id&&!d.is_restricted)select.add(new Option(d.name+' · '+d.type,d.id));}select.value=selected;if(!select.value){selected='';localStorage.removeItem(key+'device');}status('Selecciona tu iPad. Si no aparece, abre Spotify primero.');}catch(e){status(e.message);}};status(tokens?'Spotify vinculado.':'Spotify aún no vinculado.');callback().then(()=>{if(tokens)status('Spotify vinculado. Actualiza dispositivos.');}).catch(e=>status(e.message));return box;}
+  return {run,panel,connected:()=>!!tokens};
+})();
+
 /* Se reutilizan los componentes reales: memoria, agenda, ajustes y estudio visual. */
 (()=>{
   const home=document.querySelector('.center-panel>.panel:first-child'),core=$('jemaReactiveCore');
@@ -5842,20 +5855,29 @@ mode.addEventListener('click',()=>immersive(!document.body.classList.contains('j
     const b=document.createElement('button');b.type='button';b.setAttribute('aria-controls',p.id);b.setAttribute('aria-expanded','false');b.innerHTML='<svg class="jema5-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg><span>'+labels[key]+'</span>';b.onclick=()=>show(key);buttons[key]=b;dock.appendChild(b);
     new MutationObserver(sync).observe(p,{attributes:true,attributeFilter:['hidden']});
   }
-  const studio=document.createElement('button');studio.type='button';studio.textContent='ABRIR ESTUDIO VISUAL';studio.onclick=()=>{closeAll();panels.images.hidden=false;void jemaImageRefreshQuota();sync();};settings.appendChild(studio);
+  const studio=document.createElement('button');studio.type='button';studio.textContent='ABRIR ESTUDIO VISUAL';studio.onclick=()=>{closeAll();panels.images.hidden=false;void jemaImageRefreshQuota();sync();};settings.appendChild(studio);settings.appendChild(jema606Spotify.panel());
   document.body.appendChild(dock);
   // Si llega una orden que necesita revisión, muestra el campo de confirmación.
   function review(){if($('command').value.trim()){closeAll();chat.hidden=false;$('jemaConversationBody').hidden=false;sync();}}
-  const actions=document.createElement('div');actions.id='jema5HomeActions';actions.innerHTML='<button id="jema5Listen" type="button">ESCUCHAR</button><button id="jema5StopSpeech" type="button" hidden>DETENER VOZ</button>';
+  const actions=document.createElement('div');actions.id='jema5HomeActions';actions.innerHTML='<button id="jema5Listen" type="button">ESCUCHAR</button><button id="jema5StopSpeech" type="button" hidden>DETENER VOZ</button><button id="jema504Replay" type="button" hidden>REPETIR RESPUESTA</button>';
   home.appendChild(actions);const status=document.createElement('div');status.id='jema5Live';status.setAttribute('role','status');status.textContent='Toca el núcleo para conversar';home.appendChild(status);
-  const listen=$('jema5Listen'),stopSpeech=$('jema5StopSpeech');let opening=false;
+  const listen=$('jema5Listen'),stopSpeech=$('jema5StopSpeech'),replay=$('jema504Replay');let opening=false;
+  const discard=document.createElement('button');discard.type='button';discard.textContent='DESCARTAR Y ESCUCHAR';discard.hidden=true;
+  $('jemaConversationBody').prepend(discard);
+  discard.onclick=()=>{if(jema505VoiceDraft===null||$('command').value!==jema505VoiceDraft)return; $('command').value='';jema505VoiceDraft=null;discard.hidden=true;closeAll();begin();};
+
+  replay.onclick=()=>{if(!lastSpeechText||busy||responseSpeaking)return;jema49Conversation.stop();if(handsFreeMode)deactivateHandsFree();speakingEnabled=true;void speak(lastSpeechText,null,true);};
   function refresh(){
-    const active=jema49Conversation.isActive();listen.textContent=opening?'PREPARANDO…':active?'FINALIZAR':'ESCUCHAR';listen.disabled=opening||initializing||(!active&&(busy||responseSpeaking));listen.setAttribute('aria-pressed',String(active));stopSpeech.hidden=!responseSpeaking;
+    discard.hidden=!(jema505VoiceDraft!==null&&$('command').value===jema505VoiceDraft);
+    const active=jema49Conversation.isActive();listen.textContent=opening?'PREPARANDO…':active?'FINALIZAR':'ESCUCHAR';listen.disabled=opening||initializing||(!active&&(busy||responseSpeaking));listen.setAttribute('aria-pressed',String(active));stopSpeech.hidden=!responseSpeaking;replay.hidden=!(speechNeedsTap&&lastSpeechText&&!responseSpeaking);
   }
   function begin(){
     if(jema49Conversation.isActive()){jema49Conversation.stop();refresh();return;}
     if(initializing||busy||responseSpeaking||opening||document.hidden)return;
-    if($('command').value.trim()){review();status.textContent='Tienes una orden pendiente de revisión.';return;}
+    if($('command').value.trim()){
+      if(jema505VoiceDraft!==null&&$('command').value===jema505VoiceDraft){$('command').value='';jema505VoiceDraft=null;}
+      else{review();status.textContent='Tienes una orden escrita pendiente de revisión.';return;}
+    }
     closeAll();speakingEnabled=true;updateSpeechButton();
     // El toque se utiliza inmediatamente para habilitar Web Audio. No se simula un gesto.
     void jema49Capture.prepare();
