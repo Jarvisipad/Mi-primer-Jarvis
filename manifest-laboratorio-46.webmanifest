@@ -1,0 +1,18 @@
+{
+  "id": "./jema-laboratorio-46.html",
+  "name": "J.E.M.A. Laboratorio 4.6",
+  "short_name": "JEMA 4.6",
+  "start_url": "./jema-laboratorio-46.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101010",
+  "theme_color": "#101010",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
