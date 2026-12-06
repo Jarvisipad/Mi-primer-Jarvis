@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#020916">
 <meta name="description" content="J.E.M.A. — interfaz holográfica de inteligencia personal.">
-<title>J.E.M.A. | Laboratorio 1.2 CLIMA</title>
+<title>J.E.M.A. | Laboratorio 5.0.2</title>
 
 <style>
 :root {
@@ -2012,6 +2012,172 @@ body.jema5-shell #jema3Control[hidden]{display:none!important;}
 @media(max-height:480px){body.jema5-shell header{height:50px!important;padding:3px!important;}body.jema5-shell header .subtitle{display:none!important;}body.jema5-shell .center-panel>.panel:first-child{inset:50px 0 75px!important;}body.jema5-shell .center-panel .core{--core-size:clamp(80px,33dvh,170px)!important;margin:0 auto!important;}body.jema5-shell .visualizer{display:none!important;}#jema5Dock button{min-height:42px!important;}#jema5Dock .jema5-icon{width:18px;height:18px;}}
 @media(prefers-reduced-motion:reduce){body.jema5-shell *{scroll-behavior:auto!important;}}
 
+
+/* 5.0.1: viewport real, imagen central completa, estados reactivos. */
+body.jema5-shell{--jema-top:calc(78px + env(safe-area-inset-top,0px));--jema-bottom:calc(83px + env(safe-area-inset-bottom,0px));--jema-gold:#ffca79;}
+body.jema5-shell .dashboard,body.jema5-shell .center-panel{animation:none!important;transform:none!important;filter:none!important;perspective:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;contain:none!important;will-change:auto!important;}
+body.jema5-shell .dashboard{height:100vh!important;height:100dvh!important;min-height:0!important;overflow:visible!important;}
+body.jema5-shell .center-panel{height:100%!important;min-height:0!important;}
+body.jema5-shell header{inset:env(safe-area-inset-top,0px) 0 auto!important;height:78px!important;width:100%!important;max-width:none!important;margin:0!important;padding:7px 16px!important;overflow:visible!important;border:none!important;backdrop-filter:none!important;}
+body.jema5-shell header::before,body.jema5-shell header::after{display:none!important;content:none!important;}
+body.jema5-shell header .logo{font-size:clamp(23px,3vw,36px)!important;line-height:1.14!important;letter-spacing:.32em!important;}
+body.jema5-shell header .subtitle{font-size:9px!important;letter-spacing:.17em!important;margin-top:5px!important;}
+body.jema5-shell header>div:last-child{top:12px!important;right:18px!important;background:transparent!important;border:0!important;padding:3px!important;}
+body.jema5-shell #clock{font-size:16px!important;font-variant-numeric:tabular-nums;}
+body.jema5-shell #date{font-size:9px!important;margin-top:3px!important;}
+body.jema5-shell .center-panel>.panel:first-child{position:fixed!important;inset:var(--jema-top) 0 var(--jema-bottom)!important;height:auto!important;min-height:0!important;width:100%!important;max-width:none!important;aspect-ratio:auto!important;transform:none!important;animation:none!important;filter:none!important;perspective:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;justify-content:center!important;align-items:center!important;gap:4px!important;overflow:visible!important;padding:0 8px!important;box-sizing:border-box!important;}
+body.jema5-shell .center-panel>.panel:first-child::before,body.jema5-shell .center-panel>.panel:first-child::after{content:none!important;display:none!important;}
+body.jema5-shell .center-panel .core{--core-size:min(76vw,calc(100dvh - var(--jema-top) - var(--jema-bottom) - 126px),760px)!important;width:var(--core-size)!important;height:var(--core-size)!important;min-height:0!important;max-width:none!important;flex:0 0 auto!important;margin:0 auto!important;border-radius:18%!important;border:none!important;background-size:contain!important;background-repeat:no-repeat!important;box-shadow:none!important;isolation:isolate;animation:jema501-idle 6s ease-in-out infinite!important;filter:brightness(.94) drop-shadow(0 0 18px #e79b282c)!important;transition:filter .22s ease!important;}
+/* Mantiene la imagen completa (incluida la base del holograma). */
+body.jema5-shell .center-panel .core::before{inset:8%!important;opacity:.45!important;}
+body.jema5-shell .center-panel .core::after{inset:3%!important;opacity:.45!important;}
+body.jema5-shell .center-panel .core-orbit{inset:6%!important;}
+body.jema5-shell .center-panel .core-orbit.orbit-two{inset:2%!important;}
+body.jema5-shell .jema3-optics{inset:1%!important;}
+body.jema5-shell .center-panel .core .core-halo{box-shadow:none!important;}
+body.jema5-shell .center-panel .core.is-listening{filter:brightness(1.13) saturate(1.15) drop-shadow(0 0 24px #58edff55)!important;animation:jema501-listen 1.4s ease-in-out infinite!important;}
+body.jema5-shell .core.is-listening .jema3-ring{border-top-color:#95f5ff!important;animation-duration:4s!important;}
+body.jema5-shell .center-panel .core.is-processing{filter:brightness(1.18) saturate(1.2) drop-shadow(0 0 28px #ffb43b55)!important;animation:jema501-think 2.4s ease-in-out infinite!important;}
+body.jema5-shell .core.is-processing .jema3-ring{animation-duration:2.8s!important;}
+body.jema5-shell .core.is-processing .jema3-sweep{animation-duration:1.5s!important;}
+body.jema5-shell .center-panel .core.is-speaking{filter:brightness(1.29) saturate(1.12) drop-shadow(0 0 30px #ffb33d77)!important;animation:jema501-speak .95s ease-in-out infinite!important;}
+body.jema5-shell .core.is-speaking .jema3-ring{animation-duration:3.2s!important;border-top-color:#fff8d7!important;}
+@keyframes jema501-idle{0%,100%{transform:scale(.985)}50%{transform:scale(1)}}
+@keyframes jema501-listen{0%,100%{transform:scale(.985)}50%{transform:scale(1.015)}}
+@keyframes jema501-think{0%,100%{transform:scale(.99)}50%{transform:scale(1.02)}}
+@keyframes jema501-speak{0%,100%{transform:scale(.985)}50%{transform:scale(1.02)}}
+body.jema5-shell #state{position:relative!important;flex:0 0 auto!important;line-height:1.3!important;font-size:clamp(10px,1.3vw,13px)!important;letter-spacing:.13em!important;text-shadow:0 0 9px #ffb63c40!important;border:0!important;background:transparent!important;padding:0!important;margin:0!important;color:#ffe1a8!important;max-width:92vw!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;}
+body.jema5-shell .jema-live-mode{flex:0 0 auto!important;line-height:1.2!important;font-size:10px!important;margin:0!important;letter-spacing:.15em!important;}
+body.jema5-shell .visualizer{flex:0 0 19px!important;height:19px!important;min-height:19px!important;width:min(46vw,320px)!important;max-height:19px!important;padding:0 8px!important;margin:1px auto!important;overflow:visible!important;}
+body.jema5-shell .visualizer.is-active i{height:14px!important;}
+body.jema5-shell .center-panel>.panel:first-child>div[style*="83b9d1"]{display:none!important;}
+body.jema5-shell #jema5HomeActions{flex:0 0 auto!important;margin:1px auto!important;gap:6px!important;}
+body.jema5-shell #jema5HomeActions button{min-height:34px!important;height:34px!important;padding:4px 15px!important;font-size:11px!important;}
+body.jema5-shell #jema5Live{flex:0 0 auto!important;min-height:14px!important;max-height:28px!important;line-height:14px!important;overflow:hidden!important;font-size:10px!important;color:#c4b8a8!important;max-width:86vw!important;padding:0!important;background:none!important;}
+body.jema5-shell #jema5Dock{bottom:calc(9px + env(safe-area-inset-bottom,0px))!important;padding:5px!important;gap:5px!important;}
+body.jema5-shell #jema5Dock button{min-height:46px!important;min-width:clamp(50px,10vw,100px)!important;font-size:10px!important;padding:4px 6px!important;}
+body.jema5-shell #jema5Dock .jema5-icon{width:21px!important;height:21px!important;}
+body.jema5-shell.jema-voice-listening .jema-live-led{background:#7eeeff!important;box-shadow:0 0 12px #74e6ff!important;opacity:1!important;}
+body.jema5-shell.jema-voice-thinking .jema-live-led{background:#ffbc55!important;box-shadow:0 0 10px #ffad22!important;}
+body.jema5-shell.jema-voice-speaking .jema-live-led{background:#fff0c8!important;box-shadow:0 0 12px #ffd17c!important;}
+@media(max-width:600px){body.jema5-shell{--jema-top:calc(72px + env(safe-area-inset-top,0px));--jema-bottom:calc(78px + env(safe-area-inset-bottom,0px));}body.jema5-shell header{height:72px!important;}body.jema5-shell .center-panel .core{--core-size:min(88vw,calc(100dvh - var(--jema-top) - var(--jema-bottom) - 126px),640px)!important;}}
+@media(max-height:500px){body.jema5-shell{--jema-top:calc(48px + env(safe-area-inset-top,0px));--jema-bottom:calc(64px + env(safe-area-inset-bottom,0px));}body.jema5-shell header{height:48px!important;}body.jema5-shell header .subtitle{display:none!important;}body.jema5-shell #jema5Live{display:none!important;}body.jema5-shell .visualizer{display:none!important;}body.jema5-shell .center-panel .core{--core-size:min(78vw,calc(100dvh - var(--jema-top) - var(--jema-bottom) - 76px),480px)!important;}body.jema5-shell #jema5Dock button{min-height:40px!important;}}
+@media(prefers-reduced-motion:reduce){body.jema5-shell .center-panel .core,body.jema5-shell .core *{animation:none!important;transition:none!important;}}
+/* Paneles elevados, sin invadir encabezado ni barra inferior. */
+body.jema5-shell .jema5-drawer:not([hidden]){inset:auto 12px var(--jema-bottom) auto!important;max-height:calc(100dvh - var(--jema-top) - var(--jema-bottom) - 8px)!important;animation:none!important;transform:none!important;filter:none!important;}
+body.jema5-shell #jema5SearchGallery:not([hidden]){inset:auto 12px var(--jema-bottom) auto!important;max-height:calc(100dvh - var(--jema-top) - var(--jema-bottom) - 8px)!important;}
+body.jema5-shell .center-panel .core{mask-image:radial-gradient(ellipse 75% 75% at 50% 50%,#000 70%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 75% 75% at 50% 50%,#000 70%,transparent 100%);}
+body.jema5-shell.jema-immersive .dashboard>.right-panel.jema5-drawer:not([hidden]){position:fixed!important;inset:auto 12px var(--jema-bottom) auto!important;width:min(570px,calc(100vw - 24px))!important;max-height:calc(100dvh - var(--jema-top) - var(--jema-bottom) - 8px)!important;overflow:auto!important;margin:0!important;}
+@media(max-height:500px){body.jema5-shell{--jema-bottom:calc(78px + env(safe-area-inset-bottom,0px));}body.jema5-shell #jema5Dock button{min-height:38px!important;max-height:42px!important;}}
+
+/* JEMA 5.0.2 - independent responsive layout, including small Safari windows. */
+body.jema5-shell {
+  --jema-top:calc(72px + env(safe-area-inset-top,0px));
+  --jema-bottom:calc(78px + env(safe-area-inset-bottom,0px));
+  width:100%!important; height:100vh!important; height:100dvh!important;
+  min-height:0!important; overflow:hidden!important;
+}
+body.jema5-shell header {
+  top:0!important; bottom:auto!important; left:0!important; right:0!important;
+  box-sizing:border-box!important; height:var(--jema-top)!important;
+  min-height:0!important; padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px!important;
+  background:transparent!important; border:0!important; box-shadow:none!important;
+}
+body.jema5-shell header .logo {font-size:clamp(24px,3.4vw,36px)!important;line-height:1.12!important;}
+body.jema5-shell header .subtitle {line-height:1.3!important;}
+body.jema5-shell .dashboard,body.jema5-shell .center-panel {
+  position:static!important; margin:0!important; padding:0!important;
+  transform:none!important; filter:none!important; perspective:none!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+  animation:none!important; contain:none!important; will-change:auto!important;
+}
+body.jema5-shell .center-panel>.panel:first-child {
+  position:fixed!important; top:var(--jema-top)!important; bottom:var(--jema-bottom)!important;
+  left:0!important;right:0!important; width:auto!important; height:auto!important; min-height:0!important;
+  display:grid!important; grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:minmax(0,1fr) auto auto auto auto auto!important;
+  align-content:stretch!important; align-items:center!important; justify-items:center!important;
+  justify-content:stretch!important; gap:5px!important;
+  padding:4px 14px 10px!important; margin:0!important; overflow:auto!important;
+  background:transparent!important; border:0!important; box-shadow:none!important;
+}
+body.jema5-shell .jema502-core-stage {
+  display:grid!important; place-items:center!important; align-self:stretch!important;
+  width:100%!important; min-width:0!important; min-height:0!important;
+  container-type:size; position:relative!important; overflow:visible!important;
+}
+body.jema5-shell .center-panel .core {
+  --core-size:max(1px,min(80vw,calc(100dvh - var(--jema-top) - var(--jema-bottom) - 170px),550px))!important;
+  position:relative!important; inset:auto!important; width:var(--core-size)!important; height:var(--core-size)!important;
+  min-width:0!important; min-height:0!important; max-width:none!important; max-height:none!important;
+  margin:0!important; padding:0!important; box-sizing:border-box!important;
+  background-size:100% 100%,contain!important; background-position:center!important;
+  background-repeat:no-repeat!important; border-radius:0!important;
+  -webkit-mask-image:none!important; mask-image:none!important;
+}
+@supports (height:1cqh) {
+  body.jema5-shell .center-panel .core {
+    --core-size:max(1px,min(88cqw,92cqh,550px))!important;
+  }
+}
+body.jema5-shell .center-panel>.panel:first-child>#state {
+  position:relative!important; inset:auto!important; width:auto!important; max-width:100%!important;
+  height:auto!important; min-height:23px!important; line-height:1.35!important;
+  padding:4px 12px!important; margin:0!important; border:1px solid #a87939!important;
+  border-radius:16px!important; background:#19130dd9!important;
+  letter-spacing:.10em!important; text-align:center!important; white-space:normal!important;
+  overflow-wrap:anywhere!important; overflow:visible!important; font-size:clamp(10px,1.35vw,13px)!important;
+}
+body.jema5-shell .jema-live-mode {
+  position:relative!important; inset:auto!important; width:auto!important; height:auto!important;
+  min-height:16px!important; margin:0!important; padding:0!important;
+  display:flex!important; line-height:1.35!important; font-size:11px!important; letter-spacing:.12em!important;
+}
+body.jema5-shell .visualizer {
+  position:relative!important; inset:auto!important; margin:0!important; width:min(65vw,310px)!important;
+  height:22px!important; min-height:22px!important; max-height:22px!important;
+  border:1px solid #896032!important; background:#19130d66!important;
+  overflow:hidden!important; display:flex!important; align-items:center!important;
+}
+body.jema5-shell #jema5HomeActions {position:relative!important; margin:0!important; min-height:44px!important;}
+body.jema5-shell #jema5HomeActions button {
+  min-height:44px!important; height:auto!important; padding:8px 22px!important;
+  border-radius:24px!important; font-size:12px!important;
+}
+body.jema5-shell #jema5HomeActions button[hidden] {display:none!important;}
+body.jema5-shell #jema5Live {
+  display:block!important; position:relative!important; inset:auto!important; box-sizing:border-box!important;
+  width:min(100%,600px)!important; max-width:100%!important; min-height:16px!important; max-height:40px!important;
+  margin:0!important; padding:0 4px!important; text-align:center!important; font-size:11px!important;
+  line-height:16px!important; letter-spacing:.04em!important; overflow:auto!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+body.jema5-shell #jema5Dock {
+  width:min(560px,calc(100% - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;
+  max-width:none!important; height:60px!important; padding:4px!important; gap:4px!important;
+  bottom:calc(8px + env(safe-area-inset-bottom,0px))!important; box-sizing:border-box!important;
+}
+body.jema5-shell #jema5Dock button {
+  flex:1 1 0!important; min-width:0!important; width:auto!important; min-height:48px!important;
+  max-height:none!important; height:48px!important; padding:4px 2px!important;
+  font-size:clamp(8px,1.55vw,11px)!important; letter-spacing:0!important;
+}
+body.jema5-shell #jema5Dock .jema5-icon {width:22px!important;height:22px!important;}
+@media (max-width:700px) {body.jema5-shell header>div:last-child{display:none!important;}}
+@media (max-height:500px) {
+  body.jema5-shell {--jema-top:calc(47px + env(safe-area-inset-top,0px));--jema-bottom:calc(64px + env(safe-area-inset-bottom,0px));}
+  body.jema5-shell header .logo {font-size:23px!important;}
+  body.jema5-shell .center-panel>.panel:first-child {grid-template-rows:minmax(0,1fr) auto auto auto auto!important;gap:3px!important;padding-bottom:5px!important;}
+  body.jema5-shell .visualizer {display:none!important;}
+  body.jema5-shell #jema5Dock {height:52px!important;bottom:calc(5px + env(safe-area-inset-bottom,0px))!important;}
+  body.jema5-shell #jema5Dock button {min-height:42px!important;height:42px!important;}
+  body.jema5-shell #jema5Dock .jema5-icon {width:18px!important;height:18px!important;}
+  body.jema5-shell #jema5Live {max-height:24px!important;font-size:10px!important;line-height:12px!important;}
+}
+@media (max-height:300px) {
+  body.jema5-shell .center-panel>.panel:first-child {grid-template-rows:minmax(70px,1fr) auto auto auto auto!important;overflow-y:auto!important;}
+}
+
 </style>
   <link rel="manifest" href="manifest-laboratorio-50.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2052,6 +2218,7 @@ body.jema5-shell #jema3Control[hidden]{display:none!important;}
   <section class="center-panel">
     <div class="panel center">
       <div class="section-title">NÚCLEO HOLOGRÁFICO 3.0 · ENERGÍA ÁMBAR</div>
+      <div class="jema502-core-stage">
       <div class="core" id="jemaReactiveCore" aria-label="Núcleo holográfico interactivo de J.E.M.A.">
         <div class="core-halo"></div><div class="jema3-optics" aria-hidden="true"><div class="jema3-ring"></div><div class="jema3-ring"></div><div class="jema3-ring"></div><div class="jema3-sweep"></div><i class="jema3-particle" style="--x:94.0%;--y:50.0%;--d:2.0s;--delay:-0.00s"></i><i class="jema3-particle" style="--x:17.6%;--y:79.8%;--d:2.5s;--delay:-0.31s"></i><i class="jema3-particle" style="--x:53.8%;--y:6.2%;--d:3.0s;--delay:-0.62s"></i><i class="jema3-particle" style="--x:76.9%;--y:84.8%;--d:3.5s;--delay:-0.93s"></i><i class="jema3-particle" style="--x:6.6%;--y:42.5%;--d:4.0s;--delay:-1.24s"></i><i class="jema3-particle" style="--x:87.0%;--y:26.2%;--d:2.0s;--delay:-1.55s"></i><i class="jema3-particle" style="--x:38.8%;--y:92.6%;--d:2.5s;--delay:-1.86s"></i><i class="jema3-particle" style="--x:29.5%;--y:11.1%;--d:3.0s;--delay:-2.17s"></i><i class="jema3-particle" style="--x:91.4%;--y:64.8%;--d:3.5s;--delay:-2.48s"></i><i class="jema3-particle" style="--x:9.5%;--y:67.1%;--d:4.0s;--delay:-2.79s"></i><i class="jema3-particle" style="--x:68.3%;--y:10.0%;--d:2.0s;--delay:-3.10s"></i><i class="jema3-particle" style="--x:63.6%;--y:91.8%;--d:2.5s;--delay:-3.41s"></i><i class="jema3-particle" style="--x:11.7%;--y:28.4%;--d:3.0s;--delay:-3.72s"></i><i class="jema3-particle" style="--x:92.9%;--y:40.0%;--d:3.5s;--delay:-4.03s"></i><i class="jema3-particle" style="--x:25.2%;--y:86.3%;--d:4.0s;--delay:-4.34s"></i><i class="jema3-particle" style="--x:43.7%;--y:6.5%;--d:2.0s;--delay:-4.65s"></i><i class="jema3-particle" style="--x:84.1%;--y:77.8%;--d:2.5s;--delay:-4.96s"></i><i class="jema3-particle" style="--x:6.1%;--y:52.5%;--d:3.0s;--delay:-5.27s"></i><i class="jema3-particle" style="--x:80.6%;--y:18.4%;--d:3.5s;--delay:-5.58s"></i><i class="jema3-particle" style="--x:48.8%;--y:94.0%;--d:4.0s;--delay:-5.89s"></i><i class="jema3-particle" style="--x:21.2%;--y:16.8%;--d:2.0s;--delay:-6.20s"></i><i class="jema3-particle" style="--x:93.7%;--y:55.0%;--d:2.5s;--delay:-6.51s"></i><i class="jema3-particle" style="--x:14.4%;--y:75.9%;--d:3.0s;--delay:-6.82s"></i><i class="jema3-particle" style="--x:58.7%;--y:6.9%;--d:3.5s;--delay:-7.13s"></i></div>
         <div class="core-grid"></div>
@@ -2070,6 +2237,7 @@ body.jema5-shell #jema3Control[hidden]{display:none!important;}
         <div class="core-readout readout-top">NEURAL LINK <b>ONLINE</b></div>
         <div class="core-readout readout-bottom">AI CORE · 100%</div>
         <span>J</span>
+      </div>
       </div>
       <div id="state" role="status" aria-live="polite">J.E.M.A. INICIANDO...</div>
       <div class="jema-live-mode" aria-hidden="true"><span class="jema-live-led"></span><span id="jemaLiveModeText">EN ESPERA</span></div>
@@ -2105,7 +2273,7 @@ body.jema5-shell #jema3Control[hidden]{display:none!important;}
         <button class="secondary" id="clear">LIMPIAR</button>
       </div>
       <div style="margin-top:12px;padding:12px;border:1px solid #237fa6;border-radius:9px;background:#062237">
-        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · LABORATORIO 5.0 · NÚCLEO HOLOGRÁFICO</strong>
+        <strong style="display:block;color:#8cefff;font-size:13px">J.E.M.A. · LABORATORIO 5.0.2 · NÚCLEO HOLOGRÁFICO</strong>
         <div id="whisperStatus" role="status" style="margin:6px 0;color:#ffe1a0;font-size:13px">Di JEMA una vez para abrir e iniciar la conversación mediante Atajos, o toca INICIAR CONVERSACIÓN. Haz preguntas seguidas sin repetir el nombre. Di DESCANSA o pulsa FINALIZAR para detener la escucha. Durante la conversación pueden captarse voces cercanas y las frases detectadas se transcriben con Groq.</div><div id="voiceGuide" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px;line-height:1.5">Toca el núcleo para conversar; di JEMA desde inicio para abrir mediante Atajos. Usa el manos libres antiguo solo como alternativa.</div><div id="labVoice" role="status" style="margin-top:6px;color:#d5edf7;font-size:13px">Voz: pendiente de prueba.</div>
       </div>
     </div>
