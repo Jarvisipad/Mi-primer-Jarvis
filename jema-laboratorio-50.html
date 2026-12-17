@@ -4882,13 +4882,18 @@ function prepareSpeechFromGesture() {
     closeRecognitionSession(activeRecognitionSession, true, false);
     microphoneStatus("pausado para activar la voz");
   }
-  jemaAudio.src = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==";
-  jemaAudio.play().catch(() => {});
+  const greetingClip=jemaReadyClip;
+  if(!greetingClip){
+    jemaAudio.src = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==";
+    jemaAudio.play().catch(() => {});
+  }
   const epoch = ++speechActivationEpoch;
   setState("ACTIVANDO LA VOZ...");
   microphoneStatus("esperando a que termine la confirmación de voz");
   // No vacío, volumen cero, cancelación inmediata, await ni temporizador antes de speak().
-  const confirmation = speak("Soy Jema. Estoy lista.", null, true);
+  const confirmation = greetingClip
+    ? speak(jemaGreetingTexts.short,null,true,{greeting:true,greetingBlob:greetingClip})
+    : speak("Soy Jema. Estoy lista.", null, true);
   speechActivationPromise = confirmation.then(result => {
     if (epoch !== speechActivationEpoch) return result;
     const completed = result.reason === "end" && result.started && result.ended;
@@ -5009,6 +5014,13 @@ async function jemaReadGreeting(text){
   }catch(_){return null;}
   finally{clearTimeout(timer);}
 }
+let jemaReadyClip=null;
+async function jemaWarmReadyClip(){
+  const clip=await jemaReadGreeting(jemaGreetingTexts.short);
+  if(clip)jemaReadyClip=clip;
+}
+void jemaWarmReadyClip();
+window.addEventListener('pageshow',()=>void jemaWarmReadyClip());
 const prepareGreetings=$("jemaPrepareGreetings"), greetingsInfo=$("jemaGreetingsInfo");
 prepareGreetings.addEventListener("click",async()=>{
   if(!window.caches){greetingsInfo.textContent="Este navegador no permite guardar los saludos. Se conserva la voz del iPad.";return;}
@@ -5037,6 +5049,7 @@ prepareGreetings.addEventListener("click",async()=>{
     }
   }catch(_){failed=true;}
   finally{
+    await jemaWarmReadyClip();
     prepareGreetings.disabled=false;
     greetingsInfo.textContent=count===4&&!failed?"Cuatro saludos guardados. Prueba diciendo «Hola JEMA».":count+" de 4 guardados. "+(quota?"No queda cuota para completar la preparación.":"No pude completar la preparación.")+" Puedes retomarla sin volver a cargar los guardados.";
   }
@@ -5190,6 +5203,7 @@ $("speak").addEventListener("click", () => {
   if (!speakingEnabled || speechNeedsTap || voiceNeedsActivation()) {
     speakingEnabled = true;labGreetingMuted=false;
     if (!voiceSessionActivated || speechNeedsTap) prepareSpeechFromGesture();
+    else if(jemaReadyClip)speak(jemaGreetingTexts.short,null,true,{greeting:true,greetingBlob:jemaReadyClip});
     else speak("Soy Jema. Estoy lista.");
     updateSpeechButton();
     updateHandsFreeButton();
