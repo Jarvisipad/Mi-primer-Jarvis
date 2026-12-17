@@ -6107,9 +6107,9 @@ const jema49Conversation=(()=>{
     const ok=await jema49Capture.start(true,jema49NeedsReview,result=>outcome(id,result),()=>session===id);
     if(!ok&&session===id)stop('',true);
   }
-  function start(fromTap=false){
+  function start(fromTap=false,{greetedByShortcut=false}={}){
     if(session)return;
-    if(document.hidden||pageWasAway||initializing||busy||responseSpeaking||jema49Capture.isBusy()||$('command').value.trim()){
+    if(document.hidden||pageWasAway||initializing||busy||responseSpeaking||jema49Capture.isBusy()||$('command').value.trim()){ 
       status.textContent='No se inició la conversación: espera a que J.E.M.A. esté disponible y sin texto pendiente.';return;
     }
     if(handsFreeMode)deactivateHandsFree();
@@ -6117,6 +6117,7 @@ const jema49Conversation=(()=>{
     const id={};session=id;show();micLog('conversation-start',fromTap?'tap':'shortcut');
     limitTimer=setTimeout(()=>stop('Conversación detenida por límite de cinco minutos.'),300000);
     const beginListening=()=>{if(session===id){void jema49Capture.prepare();void arm(id);}};
+    if(greetedByShortcut){micLog('native-wake-greeting','handled-by-shortcut');beginListening();return;}
     if(fromTap||labGreetingMuted){beginListening();return;}
     const current=()=>session===id&&!document.hidden&&!pageWasAway;
     const playGreeting=async text=>{
@@ -6147,14 +6148,15 @@ const jema49Conversation=(()=>{
 (function jema49ShortcutBridge(){
   const KEY='JEMA48_WAKE_PAIR'; // Preserve the existing pairing token on the same Safari origin.
   const panel=document.createElement('section');panel.style.cssText='margin-top:12px;padding:10px;border:1px solid #49829c;border-radius:8px;display:grid;gap:8px;color:#8cefff';
-  panel.innerHTML='<strong>ACTIVACIÓN JEMA · CONVERSACIÓN NATURAL</strong><p style="margin:0">El atajo abre la conversación una sola vez. Haz preguntas seguidas sin repetir JEMA. La conversación se pausa después de 15 segundos sin voz, al decir DESCANSA, al pulsar FINALIZAR, al salir de la página o tras cinco minutos. Durante la escucha, las frases detectadas (incluidas otras voces cercanas) se envían a Whisper. Las acciones y cambios de memoria requieren confirmación.</p><button type="button" id="nativePair">VINCULAR Y COPIAR ENLACE DE ACTIVACIÓN</button><input id="nativePrefix" readonly hidden aria-label="Enlace privado" style="width:100%;box-sizing:border-box"/><button type="button" id="nativeUnpair" hidden>DESVINCULAR ATAJO</button><button type="button" id="nativePrepare">PREPARAR DETECCIÓN DE PAUSAS</button><button type="button" id="nativeReplay">REPRODUCIR ÚLTIMA RESPUESTA</button><div id="nativeStatus" role="status"></div>';
+  panel.innerHTML='<strong>ACTIVACIÓN JEMA · CONVERSACIÓN NATURAL</strong><p style="margin:0">El atajo abre la conversación una sola vez. Haz preguntas seguidas sin repetir JEMA. La conversación se pausa después de 15 segundos sin voz, al decir DESCANSA, al pulsar FINALIZAR, al salir de la página o tras cinco minutos. Durante la escucha, las frases detectadas (incluidas otras voces cercanas) se envían a Whisper. Las acciones y cambios de memoria requieren confirmación.</p><button type="button" id="nativePair">VINCULAR Y COPIAR ENLACE DE ACTIVACIÓN</button><input id="nativePrefix" readonly hidden aria-label="Enlace privado" style="width:100%;box-sizing:border-box"/><button type="button" id="nativeUnpair" hidden>DESVINCULAR ATAJO</button><button type="button" id="nativeCopyAfterGreeting" hidden>COPIAR ENLACE PARA SALUDO EN ATAJOS</button><button type="button" id="nativePrepare">PREPARAR DETECCIÓN DE PAUSAS</button><button type="button" id="nativeReplay">REPRODUCIR ÚLTIMA RESPUESTA</button><div id="nativeStatus" role="status"></div>';
   $('labVoice').parentElement.appendChild(panel);
   const status=$('nativeStatus'), prefix=$('nativePrefix'), pairBtn=$('nativePair'), unpair=$('nativeUnpair');
   const note=t=>{status.textContent=t;};
   const getPair=()=>{try{return localStorage.getItem(KEY)||'';}catch(_){return '';}};
   const validToken=t=>/^[a-f0-9]{48}$/.test(t);
-  const makeLink=t=>location.origin+location.pathname+'#jema='+t+'&listen=1';
-  const render=()=>{const active=validToken(getPair());unpair.hidden=!active;prefix.hidden=true;prefix.value=active?makeLink(getPair()):'';pairBtn.textContent=active?'COPIAR ENLACE DE ACTIVACIÓN':'VINCULAR Y COPIAR ENLACE DE ACTIVACIÓN';note(active?'Atajo vinculado en este navegador.':'Sin vincular.');};
+  const copyAfterGreeting=$('nativeCopyAfterGreeting');
+  const makeLink=(t,externalGreeting=false)=>location.origin+location.pathname+'#jema='+t+'&listen=1'+(externalGreeting?'&saludo=0':'');
+  const render=()=>{const active=validToken(getPair());unpair.hidden=!active;copyAfterGreeting.hidden=!active;prefix.hidden=true;prefix.value=active?makeLink(getPair()):'';pairBtn.textContent=active?'COPIAR ENLACE DE ACTIVACIÓN':'VINCULAR Y COPIAR ENLACE DE ACTIVACIÓN';note(active?'Atajo vinculado en este navegador.':'Sin vincular.');};
   render();
   pairBtn.onclick=async()=>{
     try{let token=getPair();if(!validToken(token)){token=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem(KEY,token);if(getPair()!==token)throw Error('pair');}
@@ -6163,27 +6165,40 @@ const jema49Conversation=(()=>{
       catch(_){prefix.hidden=false;prefix.focus();prefix.select();note('Copia el enlace seleccionado. No lo compartas.');}
     }catch(_){note('No se pudo vincular. Conserva Whisper manual.');}
   };
+  copyAfterGreeting.onclick=async()=>{
+    const token=getPair();if(!validToken(token)){note('No hay un atajo vinculado en este navegador.');return;}
+    prefix.hidden=true;prefix.value=makeLink(token,true);
+    try{await navigator.clipboard.writeText(prefix.value);note('Enlace privado copiado. Úsalo en Abrir URL después de que el atajo diga el saludo.');}
+    catch(_){prefix.hidden=false;prefix.focus();prefix.select();note('Copia el enlace seleccionado. No lo compartas.');}
+  };
   $('nativePrepare').onclick=()=>{void jema49Capture.prepare().then(ok=>note(ok?'Detección de pausas preparada para esta página.':'Safari no permitió preparar el audio. Puedes usar el botón de grabación.'));};
   $('nativeReplay').onclick=()=>{jema49Conversation.stop('Conversación pausada para reproducir la respuesta.');if(busy||responseSpeaking||jema49Capture.isBusy())return;if(!lastSpeechText){note('Aún no hay respuesta para reproducir.');return;}speakingEnabled=true;void speak(lastSpeechText,null,true);};
   let pending=null,timer=null;
   unpair.onclick=()=>{jema49Conversation.stop();try{localStorage.removeItem(KEY);}catch(_){}pending=null;clearTimeout(timer);timer=null;render();};
-  function validWake(hash,token){if(!validToken(token)||typeof hash!=='string'||!hash.startsWith('#jema=')||hash.length>256)return false;const p=new URLSearchParams(hash.slice(1));return [...p.keys()].length===2&&p.getAll('jema').length===1&&p.get('jema')===token&&p.getAll('listen').length===1&&p.get('listen')==='1';}
+  function readWake(hash,token){
+    if(!validToken(token)||typeof hash!=='string'||!hash.startsWith('#jema=')||hash.length>256)return null;
+    const p=new URLSearchParams(hash.slice(1)), keys=[...p.keys()];
+    if(p.getAll('jema').length!==1||p.get('jema')!==token||p.getAll('listen').length!==1||p.get('listen')!=='1')return null;
+    if(keys.length===2)return {greetedByShortcut:false};
+    if(keys.length===3&&p.getAll('saludo').length===1&&p.get('saludo')==='0')return {greetedByShortcut:true};
+    return null;
+  }
 
   function dispatch(){
     if(!pending)return;
     if(!validToken(getPair())||getPair()!==pending.token||Date.now()-pending.at>8000){pending=null;note('Activación vencida. Di JEMA otra vez.');return;}
     if(document.hidden||pageWasAway||initializing){if(!timer)timer=setTimeout(()=>{timer=null;dispatch();},100);return;}
-    pending=null;
+    const {greetedByShortcut}=pending;pending=null;
     if(busy||responseSpeaking||jema49Capture.isBusy()){note('J.E.M.A. está ocupado. Di JEMA al terminar.');return;}
-    note('Activación recibida. Espera el indicador ESCUCHANDO.');jema49Conversation.start(false);
+    note('Activación recibida. Espera el indicador ESCUCHANDO.');jema49Conversation.start(false,{greetedByShortcut});
   }
   function receive(){
     const hash=location.hash;if(!hash.startsWith('#jema='))return;
-    const token=getPair(),valid=validWake(hash,token);
+    const token=getPair(),wake=readWake(hash,token);
     try{history.replaceState(history.state,'',location.pathname+location.search);}catch(_){note('No pude limpiar el enlace. No se activó la captura.');return;}
-    if(!valid){note('Atajo sin vincular o inválido. No se activó el micrófono.');return;}
+    if(!wake){note('Atajo sin vincular o inválido. No se activó el micrófono.');return;}
     if(pending||jema49Conversation.isActive()||jema49Capture.isBusy()||responseSpeaking||busy){note('Ya existe una consulta en curso.');return;}
-    micLog('native-wake-received');pending={token,at:Date.now()};dispatch();
+    micLog('native-wake-received',wake.greetedByShortcut?'greeting-in-shortcut':'');pending={token,at:Date.now(),...wake};dispatch();
   }
   window.addEventListener('hashchange',receive);window.addEventListener('pageshow',()=>{receive();dispatch();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){receive();dispatch();}});receive();
 })();
