@@ -5707,15 +5707,16 @@ function jemaWakeGreetingSlot(date=new Date()){
   return {dateKey,band,text:opening+', señor, ¿en qué puedo ayudarte?'};
 }
 async function jemaWakeGreetingOnce(speakLine,storage,slot,isCurrent){
-  let previous;
+  let alreadyGreeted=false;
   try{
-    previous=JSON.parse(storage.getItem(JEMA_WAKE_GREETING_KEY)||'null');
-    if(previous?.dateKey===slot.dateKey&&previous[slot.band]===true)return 'already-greeted';
+    const previous=JSON.parse(storage.getItem(JEMA_WAKE_GREETING_KEY)||'null');
+    alreadyGreeted=previous?.dateKey===slot.dateKey&&previous[slot.band]===true;
   }catch(_){return 'storage-unavailable';}
   if(!isCurrent())return 'interrupted';
   let result;
-  try{result=await speakLine(slot.text);}catch(_){return 'speech-error';}
+  try{result=await speakLine(alreadyGreeted?'¿En qué puedo ayudarte? Te escucho.':slot.text);}catch(_){return 'speech-error';}
   if(!result?.started||!result?.ended||result.reason!=='end')return result?.reason||'speech-error';
+  if(alreadyGreeted)return 'short-spoken';
   try{
     const saved=JSON.parse(storage.getItem(JEMA_WAKE_GREETING_KEY)||'null');
     if(!saved?.dateKey||saved.dateKey<=slot.dateKey){
@@ -5786,7 +5787,7 @@ const jema49Conversation=(()=>{
     void (async()=>{
       let result='unavailable';
       try{result=await jemaWakeGreetingOnce(playGreeting,window.localStorage,jemaWakeGreetingSlot(),current);}catch(_){}
-      if(result!=='already-greeted')micLog('native-wake-greeting',result);
+      micLog('native-wake-greeting',result);
       beginListening();
     })();
   }
