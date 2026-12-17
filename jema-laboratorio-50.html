@@ -4820,6 +4820,7 @@ if (SpeechRecognition) {
 
 /* VOZ DE RESPUESTA DE JARVIS */
 var labVoiceError = "";
+let labGreetingMuted = false;
 function updateSpeechButton(message = "") {
   if ($("labVoice")) $("labVoice").textContent = "Voz: " + (message || labVoiceError || (!speakingEnabled ? "desactivada" : speechNeedsTap || voiceNeedsActivation() ? "toca ACTIVAR VOZ" : "lista"));
   $("speak").textContent = !speakingEnabled ? "🔇 VOZ DESACTIVADA"
@@ -4969,15 +4970,17 @@ function jema50DetailedRequest(text){
   const n=normalizeVoiceText(text);
   return /\b(?:informacion extensa|informacion detallada|explicacion extensa|explicacion completa|respuesta extensa|respuesta completa|en detalle|con detalle|a profundidad|en profundidad|exhaustiv[ao]|detalladamente|detallame|todo sobre|explicame bien|amplia la explicacion|amplia la respuesta)\b/.test(n);
 }
-function speak(text,onFinished=null,forceLocal=false){
+function speak(text,onFinished=null,forceLocal=false,options={}){
   const cleanText=normalizeLabSpeech(prepareSpokenAnswer(text))
     .replace(/\*\*(.*?)\*\*/g,'$1').replace(/\*(.*?)\*/g,'$1')
     .replace(/^\s*[-*]\s+/gm,'').replace(/^#+\s*/gm,'').replace(/`/g,'')
     .replace(/\n+/g,'. ').replace(/\s+/g,' ').trim();
   if(activeSpeechJob)activeSpeechJob.finish('replaced',true);
   const complete=()=>{if(typeof onFinished==='function'){try{onFinished();}catch(e){console.error('Error al terminar la voz:',e);}}if(handsFreeMode&&restartHandsFreeListening)restartHandsFreeListening(120);};
-  if(cleanText)lastSpeechText=cleanText;
-  if(!cleanText||!speakingEnabled||document.hidden||pageWasAway){complete();return Promise.resolve({reason:!speakingEnabled?'muted':document.hidden||pageWasAway?'background':'unavailable',started:false,ended:false});}
+  const isGreeting=options.greeting===true;
+  const muted=isGreeting?labGreetingMuted:!speakingEnabled;
+  if(cleanText&&!isGreeting)lastSpeechText=cleanText;
+  if(!cleanText||muted||document.hidden||pageWasAway){complete();return Promise.resolve({reason:muted?'muted':document.hidden||pageWasAway?'background':'unavailable',started:false,ended:false});}
   labVoiceError='';
   const controller=new AbortController();let audioUrl=null,resolveSpeech;
   const finished=new Promise(resolve=>{resolveSpeech=resolve;});
@@ -4988,7 +4991,7 @@ function speak(text,onFinished=null,forceLocal=false){
     if(job.done)return;job.done=true;micLog('speech-finish',String(reason));timers();controller.abort();
     if(job.utterance&&localSynth){job.utterance.onstart=job.utterance.onend=job.utterance.onerror=null;if(cancel)localSynth.cancel();}
     stopAudio();if(activeSpeechJob===job){activeSpeechJob=null;responseSpeaking=false;}
-    if(!['end','replaced','muted','background','interrupted'].includes(reason)){speechNeedsTap=true;voiceSessionActivated=false;labVoiceError='No se completó la voz. Puedes reproducir la respuesta completa desde Ajustes.';}
+    if(!isGreeting&&!['end','replaced','muted','background','interrupted'].includes(reason)){speechNeedsTap=true;voiceSessionActivated=false;labVoiceError='No se completó la voz. Puedes reproducir la respuesta completa desde Ajustes.';}
     updateSpeechButton();updateHandsFreeButton();
     if(!document.hidden&&!pageWasAway&&!busy&&reason!=='replaced')setState('J.E.M.A. LISTO');
     complete();resolveSpeech({reason,started:job.started,ended:job.ended});
@@ -5013,7 +5016,7 @@ function speak(text,onFinished=null,forceLocal=false){
         if(!job.started)micLog('local-speech-start');job.started=true;voiceSessionActivated=true;speechNeedsTap=false;
         labVoiceError='gratuita · '+(voice?voice.name:'voz española del sistema');updateSpeechButton();setState('J.E.M.A. HABLANDO...');
         // Un plazo por tramo evita cortar una respuesta extensa por duración total.
-        job.endTimer=setTimeout(()=>job.finish('end-timeout',true),Math.max(30000,chunk.length*180/rate+10000));
+        job.endTimer=setTimeout(()=>job.finish('end-timeout',true),isGreeting?7000:Math.max(30000,chunk.length*180/rate+10000));
         job.monitorTimer=setInterval(()=>{
           if(job.done||job.utterance!==u||!started)return;
           // Solo recupera la omisión de onend cuando el tiempo y el estado son plausibles.
@@ -5023,7 +5026,7 @@ function speak(text,onFinished=null,forceLocal=false){
         },200);
       };
       u.onend=advance;u.onerror=e=>{if(!job.done&&job.utterance===u){micLog('local-speech-error',String(e.error||'unknown'));job.finish('speech-error',true);}};
-      job.startTimer=setTimeout(()=>job.finish('start-timeout',true),8000);
+      job.startTimer=setTimeout(()=>job.finish('start-timeout',true),isGreeting?1600:8000);
       try{if(localSynth.paused)localSynth.resume();localSynth.speak(u);localSynth.resume();}catch(_){job.finish('speech-error',true);}
     };next();
   };
@@ -5032,7 +5035,7 @@ function speak(text,onFinished=null,forceLocal=false){
     if(document.hidden||pageWasAway){job.finish('background',true);return;}
     // Las respuestas largas se leen íntegras con la voz elegida gratuita,
     // evitando la cuota de ElevenLabs y su límite por solicitud.
-    if(forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500){playLocal();return;}
+    if(isGreeting||forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500){playLocal();return;}
     try{
       job.startTimer=setTimeout(playLocal,5000);let blob=premiumAudioCache.get(cleanText);
       if(!blob){const res=await fetch(WORKER_URL,{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-JARVIS-PASSWORD':getPassword()},body:JSON.stringify({action:'tts',userId:USER_ID,text:cleanText})});
@@ -5051,13 +5054,13 @@ function speak(text,onFinished=null,forceLocal=false){
 /* ACTIVAR O DESACTIVAR VOZ DE RESPUESTA */
 $("speak").addEventListener("click", () => {
   if (!speakingEnabled || speechNeedsTap || voiceNeedsActivation()) {
-    speakingEnabled = true;
+    speakingEnabled = true;labGreetingMuted=false;
     if (!voiceSessionActivated || speechNeedsTap) prepareSpeechFromGesture();
     else speak("Soy Jema. Estoy lista.");
     updateSpeechButton();
     updateHandsFreeButton();
   } else {
-    speakingEnabled = false;
+    speakingEnabled = false;labGreetingMuted=true;
     if (activeSpeechJob) activeSpeechJob.finish("muted", true);
     updateSpeechButton();
     updateHandsFreeButton();
@@ -5695,13 +5698,42 @@ function jema505ProtectedOrder(text){
 function jema49NeedsReview(text){return jema505ProtectedOrder(text);}
 let jema505VoiceDraft=null;
 $('command').addEventListener('input',()=>{jema505VoiceDraft=null;});
+// A paired wake greets once per Bogotá date and time band; this is not the morning alarm.
+const JEMA_WAKE_GREETING_KEY='jemaWakeGreetingV1';
+function jemaWakeGreetingSlot(date=new Date()){
+  const {dateKey,hour}=getBogotaClockParts(date);
+  const band=hour>=5&&hour<12?'morning':hour>=12&&hour<18?'afternoon':'night';
+  const opening={morning:'Buenos días',afternoon:'Buenas tardes',night:'Buenas noches'}[band];
+  return {dateKey,band,text:opening+', señor, ¿en qué puedo ayudarte?'};
+}
+async function jemaWakeGreetingOnce(speakLine,storage,slot,isCurrent){
+  let alreadyGreeted=false;
+  try{
+    const previous=JSON.parse(storage.getItem(JEMA_WAKE_GREETING_KEY)||'null');
+    alreadyGreeted=previous?.dateKey===slot.dateKey&&previous[slot.band]===true;
+  }catch(_){return 'storage-unavailable';}
+  if(!isCurrent())return 'interrupted';
+  let result;
+  try{result=await speakLine(alreadyGreeted?'¿En qué puedo ayudarte? Te escucho.':slot.text);}catch(_){return 'speech-error';}
+  if(!result?.started||!result?.ended||result.reason!=='end')return result?.reason||'speech-error';
+  if(alreadyGreeted)return 'short-spoken';
+  try{
+    const saved=JSON.parse(storage.getItem(JEMA_WAKE_GREETING_KEY)||'null');
+    if(!saved?.dateKey||saved.dateKey<=slot.dateKey){
+      const marks=saved?.dateKey===slot.dateKey?saved:{dateKey:slot.dateKey};
+      storage.setItem(JEMA_WAKE_GREETING_KEY,JSON.stringify({...marks,[slot.band]:true}));
+    }
+  }catch(_){}
+  return 'spoken';
+}
 const jema49Conversation=(()=>{
   const button=$('jemaConversation'), status=$('whisperStatus');
   let session=null, timer=null, limitTimer=null;
   function show(){button.textContent=session?'■ FINALIZAR CONVERSACIÓN':'🎙 INICIAR CONVERSACIÓN';button.setAttribute('aria-pressed',String(!!session));}
   function stop(message='Conversación finalizada.',preserve=false){
     if(!session)return;
-    session=null;clearTimeout(timer);timer=null;clearTimeout(limitTimer);limitTimer=null;
+    const ending=session;session=null;clearTimeout(timer);timer=null;clearTimeout(limitTimer);limitTimer=null;
+    if(ending.greetingJob&&activeSpeechJob===ending.greetingJob)ending.greetingJob.finish('interrupted',true);
     if(jema49Capture.isBusy())jema49Capture.cancel(message);
     jema49Capture.suspend();show();micLog('conversation-stop');
     if(!preserve)status.textContent=message;
@@ -5743,8 +5775,21 @@ const jema49Conversation=(()=>{
     if(activeRecognitionSession)closeRecognitionSession(activeRecognitionSession,true,false);
     const id={};session=id;show();micLog('conversation-start',fromTap?'tap':'shortcut');
     limitTimer=setTimeout(()=>stop('Conversación detenida por límite de cinco minutos.'),300000);
-    void jema49Capture.prepare();
-    void arm(id);
+    const beginListening=()=>{if(session===id){void jema49Capture.prepare();void arm(id);}};
+    if(fromTap||labGreetingMuted){beginListening();return;}
+    const playGreeting=text=>{
+      status.textContent='Saludando… enseguida te escucho.';
+      const playback=speak(text,null,true,{greeting:true});
+      id.greetingJob=activeSpeechJob;
+      return playback;
+    };
+    const current=()=>session===id&&!document.hidden&&!pageWasAway;
+    void (async()=>{
+      let result='unavailable';
+      try{result=await jemaWakeGreetingOnce(playGreeting,window.localStorage,jemaWakeGreetingSlot(),current);}catch(_){}
+      micLog('native-wake-greeting',result);
+      beginListening();
+    })();
   }
   button.onclick=()=>{if(session)stop();else start(true);};
   // User controls that would introduce competing audio or text explicitly end the session.
