@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://jema-brain-test.emiroh29.workers.dev; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>J.E.M.A. · Diagnóstico de búsqueda</title>
+<style>body{font:17px system-ui;background:#0d1422;color:#eee;max-width:42rem;margin:3rem auto;padding:0 1rem}h1{color:#ffd07a}button,input,textarea{font:inherit;padding:.65rem;margin:.35rem 0}textarea{width:100%;box-sizing:border-box;min-height:12rem}button{cursor:pointer}</style>
+<h1>Diagnóstico de búsqueda</h1>
+<p>Una consulta de prueba: <strong>¿Quién es el presidente de Colombia?</strong> No modifica tu interfaz ni usa tu historial. El informe no incluye la contraseña.</p>
+<label id="access" hidden>Contraseña del Laboratorio de J.E.M.A. <input id="pw" type="password" autocomplete="off"></label>
+<button id="run" type="button">Ejecutar prueba</button>
+<p id="status" role="status"></p>
+<label id="result" hidden>Informe <textarea id="out" readonly></textarea></label>
+<button id="copy" type="button" hidden>Copiar informe</button>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const endpoint="https://jema-brain-test.emiroh29.workers.dev/";
+function existing(){try{return sessionStorage.getItem("jema4TestSessionPassword")||localStorage.getItem("jema4TestRememberedPassword")||"";}catch{return "";}}
+el("access").hidden=!!existing();
+const limit=(s,n=180)=>typeof s==="string"?s.slice(0,n):"";
+function summarize(d,http){
+ const v=d.verification||{},m=d.researchMetrics||{};
+ return {http,revision:limit(d.revision,60),respuesta:limit(d.reply,600),estado:limit(v.status,60),motivo:limit(v.reason||v.method||v.verificationReason,100),tipoDeRespuesta:limit(v.type,60),diagnosticoDisponible:Array.isArray(m.evaluations),numeroDeFuentes:Number.isFinite(m.sourceCount)?m.sourceCount:null,
+ evaluaciones:(Array.isArray(m.evaluations)?m.evaluations:[]).slice(0,6).map(e=>({estado:limit(e.modelStatus,50),aceptadas:Number.isInteger(e.accepted)?e.accepted:null,motivos:Object.fromEntries(Object.entries(e.reasons||{}).filter(([k,n])=>/^[a-z_]{1,30}$/.test(k)&&Number.isInteger(n)&&n>0)),rechazos:(Array.isArray(e.rejectionTrace)?e.rejectionTrace:[]).slice(0,3).map(t=>({motivo:limit(t.reason,60),referencias:(Array.isArray(t.references)?t.references:[]).slice(0,5).map(r=>({titulo:limit(r.sourceTitle,160),tipo:limit(r.kind,35),fecha:limit(r.sourceDate,20),oficial:r.official===true,decision:limit(r.decision,60)}))}))})),
+ fuentes:(Array.isArray(d.sources)?d.sources:[]).slice(0,6).flatMap(s=>{try{const u=new URL(s.url);if(u.protocol!=="https:"||u.username||u.password)return [];return [{sitio:u.hostname,titulo:limit(s.title,140)}];}catch{return [];}})};
+}
+let ran=false,forceInput=false;
+el("run").onclick=async()=>{
+ if(ran)return;
+ const password=el("pw").value||(!forceInput?existing():"");if(!password){el("access").hidden=false;el("pw").focus();return;}
+ ran=true;el("run").disabled=true;el("pw").value="";el("status").textContent="Consultando…";
+ try{
+ const response=await fetch(endpoint,{method:"POST",credentials:"omit",redirect:"error",headers:{"Content-Type":"application/json","X-JARVIS-PASSWORD":password},signal:AbortSignal.timeout(65000),body:JSON.stringify({action:"chat",userId:"jema-test-user",messages:[{role:"user",content:"¿Quién es el presidente de Colombia?"}],clientCapabilities:{distanceCalculator:true,researchDiagnostics:true,forceFreshResearch:true}})});
+ if(response.status===401||response.status===403){forceInput=true;ran=false;el("run").disabled=false;el("access").hidden=false;el("status").textContent="El Laboratorio no aceptó la sesión. Escribe su contraseña aquí, no en el chat.";return;}
+ const data=await response.json().catch(()=>({}));
+ const cleaned=JSON.stringify(summarize(data,response.status),null,2);
+ el("out").value=cleaned.split(password).join("[omitido]");
+ el("status").textContent="Prueba terminada. Copia el informe.";
+ }catch{el("out").value='{"error":"No se pudo leer la respuesta del Worker"}';el("status").textContent="La conexión no completó la prueba. No hace falta repetirla.";}
+ el("result").hidden=false;el("copy").hidden=false;
+};
+el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("out").value);el("status").textContent="Informe copiado.";}catch{el("out").select();el("status").textContent="Seleccioné el informe. Toca Copiar.";}}
+</script></html>
