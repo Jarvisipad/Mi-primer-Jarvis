@@ -3900,7 +3900,19 @@ async function sendMessage(options = {}) {
   const morning=typeof jemaMorning!=="undefined"?jemaMorning.intent(text):null;
   if(morning){$("command").value="";addMessage("user",text);busy=true;$("send").disabled=true;try{const answer=await jemaMorning.run(morning);addMessage("assistant",answer);await speak(answer);}catch(e){addMessage("assistant","Protocolo matutino: "+e.message);}finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}return;}
   const mm=typeof jemaMedia!=='undefined'?jemaMedia.intent(text):null;
-  if(mm){$("command").value="";addMessage("user",text);busy=true;$("send").disabled=true;try{const answer=await jemaMedia.run(mm);addMessage("assistant",answer);}catch(e){addMessage("assistant","Multimedia: "+e.message);}finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}return;}
+  if(mm){
+    $("command").value="";addMessage("user",text);busy=true;$("send").disabled=true;
+    try{
+      if(mm.a==='youtube'){
+        jema49Conversation.stop('Escucha pausada para abrir YouTube.');
+        if(handsFreeMode)deactivateHandsFree();
+      }
+      const answer=await jemaMedia.run(mm);addMessage("assistant",answer);
+      if(mm.a==='youtube'&&options.input?.kind==='voice')await speak(answer);
+    }catch(e){addMessage("assistant","Multimedia: "+e.message);}
+    finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}
+    return;
+  }
   const knowledgeInput = normalizeKnowledgeInput(options.input);
   const requestKnowledgeContext = pendingKnowledgeContext;
   pendingKnowledgeContext = null;
@@ -5663,7 +5675,7 @@ const jema49Capture = (() => {
         finally{reset(j);if(!busy&&!responseSpeaking&&!document.hidden)setState('J.E.M.A. EN ESPERA');if(!dispatchText)report(j,outcome);}
         if(dispatchText&&!document.hidden&&!pageWasAway&&$('command').value===dispatchText&&!busy&&!responseSpeaking&&j.allowed()){
           speakingEnabled=true;updateSpeechButton();voiceCommandPending=true;
-          try{await sendMessage({input:{kind:'voice',alternatives:[]}});outcome='answered';note('Pregunta procesada. Espera la siguiente escucha.');}
+          try{await sendMessage({input:{kind:'voice',alternatives:[]}});outcome='answered';if(j.allowed())note('Pregunta procesada. Espera la siguiente escucha.');}
           catch(_){note('No se pudo procesar la pregunta.');outcome='stopped';}
           finally{if($('command').value===dispatchText)$('command').value='';voiceCommandPending=false;$('command').blur();report(j,outcome);}
         } else if(dispatchText){if($('command').value===dispatchText)$('command').value='';report(j,'stopped');}
@@ -5982,11 +5994,28 @@ const jema606Spotify=(()=>{
 })();
 
 const jemaMedia=(()=>{
- let box,frame,lastVolume=.7,muted=false,video=false;
+ let box,frame,lastVolume=.7,muted=false,video=false,youtubeRequest=0;
+ const youtubeCache=new Map();
  const ios=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const e=id=>box.querySelector('#'+id), msg=t=>e('jmStatus').textContent=t;
  const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[¿?¡!.,]/g,'').trim().replace(/^(?:(?:oye|jema|gema|jarvis|por favor)\s+)*/,'');
+ function videoIntent(text){
+   const clean=text.trim().replace(/^(?:(?:hola|oye|jema|gema|jarvis|por favor)[,\s]+)+/iu,'');
+   if(ytId(clean,false))return {a:'youtube',q:clean};
+   let body=clean.match(/^(?:mu[eé]stra(?:me)?|ens[eé][nñ]a(?:me)?|b[uú]sca(?:me)?|pon(?:me)?|reproduce|abre|quiero ver|(?:me )?puedes mostrar(?:me)?)[,:\s]+(.+)$/iu)?.[1]?.trim();
+   if(!body)return null;
+   body=body.replace(/^por favor[,\s]+/iu,'').replace(/[,\s]+por favor[.?!¡¿]*$/iu,'').trim();
+   const viaYoutube=/\s+en\s+you\s*tube[.?!¡¿]*$/iu.test(body);
+   if(viaYoutube)body=body.replace(/\s+en\s+you\s*tube[.?!¡¿]*$/iu,'').trim();
+   const explicit=body.match(/^(?:(?:un|el|alg[uú]n|los|unos)\s+)?v[ií]deos?(?:\s+musical(?:es)?)?(?:\s+(?:de|sobre|para))?\s+(.+)$/iu);
+   const link=ytId(body,false);
+   if(!viaYoutube&&!explicit&&!link)return null;
+   if(!viaYoutube&&/\bspotify\b/i.test(body)&&!link)return null;
+   const q=(explicit?.[1]||body).trim().replace(/[.?!¡¿]+$/u,'').trim();
+   return q?{a:'youtube',q}:null;
+ }
  function intent(text){const n=norm(text);let m;
+ const videoOrder=videoIntent(text);if(videoOrder)return videoOrder;
  if(/^(?:muestra(?:me)?|abre|consulta) (?:la )?letra(?:\s|$)/.test(n))return {a:'lyrics'};
  if(/^(?:oculta|cierra) (?:la )?letra/.test(n))return {a:'hideLyrics'};
  if(/^(?:muestra(?:me)?|abre) (?:el )?(?:panel multimedia|reproductor|musica actual|nombre de la cancion)/.test(n)||/^que cancion (?:esta sonando|suena)/.test(n))return {a:'show'};
@@ -6003,16 +6032,66 @@ const jemaMedia=(()=>{
  if(/^abre youtube$/.test(n))return null;
  return null;}
  function show(){box.hidden=false;box.scrollIntoView({block:'nearest'});}
- function closeVideo(){frame.replaceChildren();video=false;}
+ function closeVideo(){youtubeRequest++;frame.replaceChildren();video=false;}
  function embed(url){closeVideo();const f=document.createElement('iframe');f.src=url;f.title='Reproductor multimedia oficial';f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';f.style.cssText='width:100%;height:340px;border:0;border-radius:10px';frame.append(f);video=true;}
  function link(id,url){const a=e(id);a.href=url;a.hidden=false;}
  function trackId(url){try{const u=new URL(url);if(u.hostname==='open.spotify.com'){const m=u.pathname.match(/\/track\/([a-zA-Z0-9]{22})(?:\/|$)/);return m?.[1];}}catch(_){}return null;}
- function ytId(value){if(/^[\w-]{11}$/.test(value))return value;try{const u=new URL(value);if(u.hostname==='youtu.be')return u.pathname.slice(1).match(/^[\w-]{11}$/)?.[0];if(['www.youtube.com','youtube.com','m.youtube.com'].includes(u.hostname)){const id=u.searchParams.get('v')||u.pathname.match(/\/(?:shorts|embed)\/([\w-]{11})/)?.[1];if(/^[\w-]{11}$/.test(id||''))return id;}}catch(_){}return null;}
+ function ytId(value,allowBare=true){
+   const pattern=/^[A-Za-z0-9_-]{11}$/;
+   if(allowBare&&pattern.test(value))return value;
+   try{
+     const u=new URL(value);
+     if(u.protocol!=='https:'||u.username||u.password||u.port)return null;
+     let id='';
+     if(u.hostname==='youtu.be')id=u.pathname.match(/^\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+     else if(['www.youtube.com','youtube.com','m.youtube.com'].includes(u.hostname)){
+       if(u.pathname==='/watch')id=u.searchParams.get('v');
+       else id=u.pathname.match(/^\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+     }
+     return pattern.test(id||'')?id:null;
+   }catch(_){return null;}
+ }
  async function current(){return await jema606Spotify.mediaState();}
  async function pauseMusic(){const s=await current();if(s&&!s.paused)await jema606Spotify.run({type:'spotify_control',action:'pause'});}
- async function youtube(value){const id=ytId(value.trim());if(!id){link('jmYoutubeLink','https://www.youtube.com/results?search_query='+encodeURIComponent(value));e('jmQuery').value=value;return 'Abre los resultados de YouTube, copia el enlace del video y pégalo en Multimedia para verlo aquí.';}await pauseMusic();embed('https://www.youtube.com/embed/'+id+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin));return 'Video cargado. Pulsa reproducir si Safari lo solicita.';}
+ async function youtube(value,{allowBare=false}={}){
+   const request=++youtubeRequest;
+   const raw=String(value||'').trim();
+   const query=raw.replace(/\s+/g,' ').slice(0,180);
+   const direct=ytId(raw,allowBare);
+   if(!direct&&(query.length<3||/https?:\/\//i.test(query)))return 'Dime el tema o comparte un enlace válido de YouTube.';
+   e('jmQuery').value=direct?raw:query;
+   let selected=direct?{id:direct,title:''}:null;
+   if(!selected){
+     const searchLink='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+     e('jmYoutubeLink').textContent='Ver resultados en YouTube';
+     link('jmYoutubeLink',searchLink);msg('Buscando un video…');
+     const cacheKey=query.toLocaleLowerCase('es-CO');
+     const cached=youtubeCache.get(cacheKey);
+     if(cached&&Date.now()-cached.at<900000)selected=cached.video;
+     else{
+       try{
+         const result=await api('video_search',{query});
+         if(/^[A-Za-z0-9_-]{11}$/.test(result?.video?.id||'')){
+           selected={id:result.video.id,title:String(result.video.title||'').slice(0,160)};
+           if(youtubeCache.size>=20)youtubeCache.delete(youtubeCache.keys().next().value);
+           youtubeCache.set(cacheKey,{video:selected,at:Date.now()});
+         }
+       }catch(_){
+         if(request!==youtubeRequest)return 'Búsqueda cancelada.';
+         const notice='La búsqueda no está disponible. Dejé el enlace a los resultados de YouTube.';msg(notice);return notice;
+       }
+     }
+   }
+   if(request!==youtubeRequest)return 'Búsqueda cancelada.';
+   if(!selected){const notice='No encontré un video directo. Puedes abrir los resultados de YouTube.';msg(notice);return notice;}
+   embed('https://www.youtube.com/embed/'+selected.id+'?enablejsapi=1&playsinline=1&origin='+encodeURIComponent(location.origin));
+   e('jmYoutubeLink').textContent='Abrir este video en YouTube';
+   link('jmYoutubeLink','https://www.youtube.com/watch?v='+selected.id);
+   msg(selected.title||'Video de YouTube');
+   return 'Te dejé un video en el reproductor. Pulsa reproducir para verlo.';
+ }
  async function run(c){show();let s,t;switch(c.a){case 'show':s=await current();t=s?.track_window?.current_track;return t?t.name+' — '+t.artists.map(a=>a.name).join(', '):'Panel multimedia abierto. No hay canción activa.';case 'lyrics':s=await current();t=s?.track_window?.current_track;if(!t)throw Error('Primero reproduce una canción.');{const id=t.uri?.split(':').pop();if(!/^[a-zA-Z0-9]{22}$/.test(id||''))throw Error('No hay enlace de canción.');link('jmLyricsLink','https://open.spotify.com/track/'+id);e('jmLyrics').hidden=false;return 'Abre la letra oficial en Spotify si está disponible. La API no proporciona la letra dentro de JEMA.';}case 'hideLyrics':e('jmLyrics').hidden=true;return 'Consulta de letra cerrada.';case 'volume':if(ios()){if(c.restore||c.delta!==undefined){return 'En el iPad usa Siri: '+(c.restore?'quita el silencio':c.delta>0?'sube el volumen':'baja el volumen')+'. JEMA no puede leer el volumen del sistema.';}const level=Math.min(100,Math.max(0,c.level));link('jmShortcut','shortcuts://run-shortcut?name='+encodeURIComponent('JEMA Volumen')+'&input=text&text='+level);return 'Pulsa EJECUTAR ATAJO DE VOLUMEN para ajustar al '+level+'%. Debes crear primero el atajo JEMA Volumen.';}else{let v=await jema606Spotify.mediaVolume();if(c.restore)v=lastVolume;else {if(c.level===0&&v>0)lastVolume=v;v=c.level!==undefined?c.level/100:v+c.delta/100;}v=Math.max(0,Math.min(1,v));await jema606Spotify.mediaVolume(v);return 'Volumen solicitado: '+Math.round(v*100)+'%.';}case 'youtube':return youtube(c.q);case 'spotifyVideo':s=await current();t=s?.track_window?.current_track;{const id=trackId(c.q||'')||t?.uri?.split(':').pop();if(!/^[a-zA-Z0-9]{22}$/.test(id||''))throw Error('Reproduce una canción o pega un enlace de Spotify.');await pauseMusic();embed('https://open.spotify.com/embed/track/'+id);return 'Reproductor oficial de Spotify abierto. El video solo aparecerá si Spotify ofrece una versión compatible.';}case 'closeVideo':closeVideo();return 'Video cerrado.';case 'pauseVideo':case 'resumeVideo':{const f=frame.querySelector('iframe');if(!f||!f.src.startsWith('https://www.youtube.com/embed/'))return 'Usa los controles del reproductor oficial.';f.contentWindow.postMessage(JSON.stringify({event:'command',func:c.a==='pauseVideo'?'pauseVideo':'playVideo',args:[]}), 'https://www.youtube.com');return 'Orden enviada al reproductor de YouTube.';}}}
- function init(){box=document.createElement('section');box.id='jemaMedia513';box.hidden=true;box.style.cssText='position:fixed;inset:8% 5% 15%;z-index:99999;overflow:auto;background:linear-gradient(145deg,#17130c,#070b13);color:#ffe0a3;border:1px solid #c99b49;border-radius:18px;padding:18px;box-shadow:0 0 30px #c99b4940';box.innerHTML=`<button id="jmClose">CERRAR ×</button><h2>J.E.M.A. · MULTIMEDIA</h2><div style="display:flex;gap:16px;align-items:center"><img id="jmCover" alt="Portada del álbum" hidden style="width:100px;border-radius:10px"><div><strong id="jmTitle">Sin canción activa</strong><p id="jmArtist"></p></div></div><progress id="jmProgress" max="1" value="0" style="width:100%;accent-color:#c99b49"></progress><p id="jmTime"></p><div id="jmControls"><button data-action="previous">ANTERIOR</button> <button data-action="pause">PAUSA</button> <button data-action="play">CONTINUAR</button> <button data-action="next">SIGUIENTE</button></div><p><button id="jmLyricsBtn">LETRA</button> <button id="jmVideoBtn">VIDEO SPOTIFY</button></p><div id="jmLyrics" hidden><a id="jmLyricsLink" target="_blank" rel="noopener noreferrer" style="color:#ffe0a3">Consultar letra en Spotify</a></div><p><a id="jmShortcut" hidden style="color:#ffe0a3">EJECUTAR ATAJO DE VOLUMEN</a></p><h3>YouTube</h3><input id="jmQuery" placeholder="Título o enlace de YouTube" style="width:100%"><p><button id="jmLoad">BUSCAR / CARGAR VIDEO</button> <button id="jmStopVideo">CERRAR VIDEO</button></p><a id="jmYoutubeLink" hidden target="_blank" rel="noopener noreferrer" style="color:#ffe0a3">Abrir resultados de YouTube</a><div id="jmFrame"></div><p id="jmStatus" role="status"></p>`;document.body.append(box);frame=e('jmFrame');const safe=fn=>async()=>{try{msg(await fn()||'Orden enviada.');}catch(err){msg(err.message);}};e('jmClose').onclick=()=>{closeVideo();box.hidden=true;};e('jmStopVideo').onclick=closeVideo;e('jmLoad').onclick=safe(()=>youtube(e('jmQuery').value));e('jmLyricsBtn').onclick=safe(()=>run({a:'lyrics'}));e('jmVideoBtn').onclick=safe(()=>run({a:'spotifyVideo'}));for(const b of e('jmControls').querySelectorAll('button'))b.onclick=safe(()=>jema606Spotify.run({type:'spotify_control',action:b.dataset.action}));const b=document.createElement('button');b.textContent='MULTIMEDIA';b.onclick=show;document.getElementById('jema5HomeActions').append(b);let polling=false;setInterval(async()=>{if(box.hidden||polling)return;polling=true;try{const s=await current(),t=s?.track_window?.current_track;e('jmTitle').textContent=t?.name||'Sin canción activa';e('jmArtist').textContent=(t?.artists||[]).map(a=>a.name).join(', ');const img=t?.album?.images?.[0]?.url;if(img&&/^https:\/\//.test(img)){if(e('jmCover').src!==img)e('jmCover').src=img;e('jmCover').hidden=false;}else e('jmCover').hidden=true;const dur=s?.duration||0,pos=s?.position||0;e('jmProgress').max=dur||1;e('jmProgress').value=Math.min(pos,dur);const fmt=x=>Math.floor(x/60000)+':'+String(Math.floor(x/1000)%60).padStart(2,'0');e('jmTime').textContent=fmt(pos)+' / '+fmt(dur)+(s?.paused?' · Pausa':'');}catch(_){}finally{polling=false;}},1000);}
+ function init(){box=document.createElement('section');box.id='jemaMedia513';box.hidden=true;box.style.cssText='position:fixed;inset:8% 5% 15%;z-index:99999;overflow:auto;background:linear-gradient(145deg,#17130c,#070b13);color:#ffe0a3;border:1px solid #c99b49;border-radius:18px;padding:18px;box-shadow:0 0 30px #c99b4940';box.innerHTML=`<button id="jmClose">CERRAR ×</button><h2>J.E.M.A. · MULTIMEDIA</h2><div style="display:flex;gap:16px;align-items:center"><img id="jmCover" alt="Portada del álbum" hidden style="width:100px;border-radius:10px"><div><strong id="jmTitle">Sin canción activa</strong><p id="jmArtist"></p></div></div><progress id="jmProgress" max="1" value="0" style="width:100%;accent-color:#c99b49"></progress><p id="jmTime"></p><div id="jmControls"><button data-action="previous">ANTERIOR</button> <button data-action="pause">PAUSA</button> <button data-action="play">CONTINUAR</button> <button data-action="next">SIGUIENTE</button></div><p><button id="jmLyricsBtn">LETRA</button> <button id="jmVideoBtn">VIDEO SPOTIFY</button></p><div id="jmLyrics" hidden><a id="jmLyricsLink" target="_blank" rel="noopener noreferrer" style="color:#ffe0a3">Consultar letra en Spotify</a></div><p><a id="jmShortcut" hidden style="color:#ffe0a3">EJECUTAR ATAJO DE VOLUMEN</a></p><h3>YouTube</h3><input id="jmQuery" placeholder="Título o enlace de YouTube" style="width:100%"><p><button id="jmLoad">BUSCAR / CARGAR VIDEO</button> <button id="jmStopVideo">CERRAR VIDEO</button></p><a id="jmYoutubeLink" hidden target="_blank" rel="noopener noreferrer" style="color:#ffe0a3">Abrir resultados de YouTube</a><div id="jmFrame"></div><p id="jmStatus" role="status"></p>`;document.body.append(box);frame=e('jmFrame');const safe=fn=>async()=>{try{msg(await fn()||'Orden enviada.');}catch(err){msg(err.message);}};e('jmClose').onclick=()=>{closeVideo();box.hidden=true;};e('jmStopVideo').onclick=closeVideo;e('jmLoad').onclick=safe(()=>youtube(e('jmQuery').value,{allowBare:true}));e('jmLyricsBtn').onclick=safe(()=>run({a:'lyrics'}));e('jmVideoBtn').onclick=safe(()=>run({a:'spotifyVideo'}));for(const b of e('jmControls').querySelectorAll('button'))b.onclick=safe(()=>jema606Spotify.run({type:'spotify_control',action:b.dataset.action}));const b=document.createElement('button');b.textContent='MULTIMEDIA';b.onclick=show;document.getElementById('jema5HomeActions').append(b);let polling=false;setInterval(async()=>{if(box.hidden||polling)return;polling=true;try{const s=await current(),t=s?.track_window?.current_track;e('jmTitle').textContent=t?.name||'Sin canción activa';e('jmArtist').textContent=(t?.artists||[]).map(a=>a.name).join(', ');const img=t?.album?.images?.[0]?.url;if(img&&/^https:\/\//.test(img)){if(e('jmCover').src!==img)e('jmCover').src=img;e('jmCover').hidden=false;}else e('jmCover').hidden=true;const dur=s?.duration||0,pos=s?.position||0;e('jmProgress').max=dur||1;e('jmProgress').value=Math.min(pos,dur);const fmt=x=>Math.floor(x/60000)+':'+String(Math.floor(x/1000)%60).padStart(2,'0');e('jmTime').textContent=fmt(pos)+' / '+fmt(dur)+(s?.paused?' · Pausa':'');}catch(_){}finally{polling=false;}},1000);}
  return {intent,run,init};
 })();
 jemaMedia.init();
