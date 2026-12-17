@@ -3555,7 +3555,8 @@ function jemaSiblingSummary(facts,relation){
   const owner='(?:del usuario|de la usuaria)';
   const heading=new RegExp('^(?:los nombres de )?(?:mis |sus |las |los )?'+relation+'(?:\\s+'+owner+')?\\s*(?::|(?:se llaman|son)\\s*:?)\\s*','u');
   const separate=new RegExp('^(?:mi |su |la |el )?'+singular+'(?:\\s+'+owner+')?\\s*(?::|se llama\\s*:?)\\s*','u');
-  const count=new RegExp('^(?:(?:(?:el usuario|la usuaria)\\s+)?tiene\\s+|tengo\\s+|(?:numero|cantidad|total)\\s+de\\s+'+relation+'\\s*:\\s*)('+quantity+')(?:\\s+'+singular+'s?\\b|$|[.,;:])','u');
+  const count=new RegExp('^(?:(?:(?:el usuario|la usuaria)\\s+)?tiene\\s+|tengo\\s+)('+quantity+')\\s+'+singular+'s?(?:\\s|[.,;:]|$)','u');
+  const labeledCount=new RegExp('^(?:numero|cantidad|total)\\s+de\\s+'+relation+'\\s*:\\s*('+quantity+')(?:\\s+'+singular+'s?)?(?:$|[.,;:])','u');
   const zero=new RegExp('^(?:(?:(?:el usuario|la usuaria)\\s+)?no tiene|no tengo) '+relation+'(?:[.,;:]|$)','u');
   const ranks='mayor|menor|primer[ao]|segund[ao]|tercer[ao]|cuart[ao]|quint[ao]';
   const canonicalRank=value=>({primera:'1',primero:'1',segunda:'2',segundo:'2',tercera:'3',tercero:'3',cuarta:'4',cuarto:'4',quinta:'5',quinto:'5'}[value]||value);
@@ -3570,11 +3571,12 @@ function jemaSiblingSummary(facts,relation){
     const rawKey=normalizePersonalText(fact?.fact_key||'');
     const key=rawKey.replace(/[_-]+/g,' ');
     const countKey=new RegExp('^(?:cantidad (?:de )?|numero (?:de )?|total (?:de )?)'+relation+'$').test(key);
-    const number=n.match(count)?.[1]??(countKey&&new RegExp('^'+quantity+'$').test(n)?n:undefined);
+    const structuredCount=new RegExp('^(?:(?:tengo|tiene)\\s+)?('+quantity+')$').exec(n)?.[1];
+    const number=n.match(count)?.[1]??n.match(labeledCount)?.[1]??(countKey?structuredCount:undefined);
     if(zero.test(n))counts.add(0);
     if(number!==undefined)counts.add(/^\d+$/.test(number)?Number(number):/^un[ao]?$/.test(number)?1:nums.indexOf(number));
     const h=n.match(heading), one=n.match(separate), ranked=n.match(rankPair), kr=key.match(keyPair);
-    const rank=canonicalRank(ranked?.[1]||ranked?.[2]||kr?.[1]||kr?.[2]||englishKey[rawKey]);
+    const rank=canonicalRank(ranked?.[1]||ranked?.[2]||kr?.[1]||kr?.[2]||(Object.hasOwn(englishKey,rawKey)?englishKey[rawKey]:undefined));
     // A complete enumeration has an explicit family heading/verb. Individual cards only give a lower bound.
     const prefix=h||one||ranked;
     const nameText=prefix?raw.trim().replace(/\s+/g,' ').slice(prefix[0].length):rank?raw:null;
@@ -3590,14 +3592,28 @@ function jemaSiblingSummary(facts,relation){
   }
   const names=[...listedNames.values()];
   const known=names.length;
+  function rankConflict(total){
+    const positions=new Map(),rankOfName=new Map();
+    for(const [rank,people] of byRank){
+      const position=rank==='mayor'?1:rank==='menor'?total:Number(rank);
+      if(people.size>1)return true;
+      if(!Number.isInteger(position))continue;
+      if(position<1||position>total)return true;
+      const person=[...people.keys()][0];
+      if(positions.has(position)&&positions.get(position)!==person)return true;
+      if(rankOfName.has(person)&&rankOfName.get(person)!==position)return true;
+      positions.set(position,person);rankOfName.set(person,position);
+    }
+    return false;
+  }
   if(counts.size>1)return {conflict:true,names,byRank};
   if(counts.size===1){
     const total=[...counts][0];
-    return known>total?{conflict:true,names,byRank}:{total,names,byRank};
+    return known>total||rankConflict(total)?{conflict:true,names,byRank}:{total,names,byRank};
   }
   if(completeLists.length){
     const first=completeLists[0];
-    if(completeLists.some(a=>a.size!==first.size||[...a.keys()].some(name=>!first.has(name)))||known>first.size)return {conflict:true,names,byRank};
+    if(completeLists.some(a=>a.size!==first.size||[...a.keys()].some(name=>!first.has(name)))||known>first.size||rankConflict(first.size))return {conflict:true,names,byRank};
     return {total:first.size,names,byRank};
   }
   return {known,names,byRank};
@@ -3625,8 +3641,9 @@ async function jemaSiblingReply(relation,nameQuestion){
     }
     if(nameQuestion?.rank){
       const match=value.byRank?.get(nameQuestion.rank);
-      if(match?.size===1)return 'En tus recuerdos figura '+[...match.values()][0]+'.';
       if(match?.size>1)return 'Encontré más de un nombre para esa posición. No quiero darte uno equivocado.';
+      if(value.conflict)return 'El total o las posiciones guardadas no coinciden. No puedo confirmar ese nombre.';
+      if(match?.size===1)return 'En tus recuerdos figura '+[...match.values()][0]+'.';
       return 'No encontré un nombre guardado explícitamente para esa posición. No puedo deducir el orden por cómo aparecen los recuerdos.';
     }
     if(value.conflict)return "Encontré recuerdos que no coinciden sobre el total. Puedes revisarlos en Memoria avanzada.";
@@ -4049,7 +4066,7 @@ async function sendMessage(options = {}) {
     addMessage("user",text);setState("CONSULTANDO MEMORIA...");
     try{
       const answer=await jemaSiblingReply(familyCountQuestion||familyNameQuestion.relation,familyNameQuestion);addMessage("assistant",answer);
-      setState("J.E.M.A. LISTO");await speak(answer,null,!!familyNameQuestion);
+      setState("J.E.M.A. LISTO");await speak(answer,null,true);
     }finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}
     return;
   }
