@@ -2223,6 +2223,20 @@ body.jema5-shell .jema5-drawer:not([hidden]),body.jema5-shell #jema5SearchGaller
 @media(max-height:500px){body.jema5-shell{--jema-top:calc(48px + env(safe-area-inset-top,0px));--jema-bottom:calc(66px + env(safe-area-inset-bottom,0px));}body.jema5-shell .center-panel .core{--core-size:min(47vw,36dvh)!important;}body.jema5-shell #jema5Dock{height:53px!important;bottom:calc(5px + env(safe-area-inset-bottom,0px))!important;}body.jema5-shell #jema5HomeActions button{min-height:34px!important;padding:4px 18px!important;font-size:11px!important;}body.jema5-shell .center-panel>.panel:first-child{gap:2px!important;overflow:auto!important;}}
 @media(prefers-reduced-motion:reduce){body.jema5-shell .core *{animation:none!important;}}
 
+
+/* YouTube result cards: thumbnails only; the player loads after selection. */
+#jmVideoOptions .jm-video-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0;}
+@media(max-width:325px){#jmVideoOptions .jm-video-grid{grid-template-columns:minmax(0,1fr);}}
+@media(min-width:850px){#jmVideoOptions .jm-video-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
+#jmVideoOptions .jm-video-card{display:flex;flex-direction:column;justify-content:flex-start;min-width:0;margin:0;padding:0;overflow:hidden;text-align:left;white-space:normal;background:#16121a;color:#fff3db;border:1px solid #87683c;border-radius:12px;}
+#jmVideoOptions .jm-video-card:hover{border-color:#ffd88a;}
+#jmVideoOptions .jm-video-card:focus-visible,#jmVideoOptions .jm-video-queue:focus-visible{outline:2px solid #ffd88a;outline-offset:2px;}
+#jmVideoOptions .jm-video-thumb{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;overflow:hidden;background:linear-gradient(135deg,#382819,#16131b);}
+#jmVideoOptions .jm-video-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+#jmVideoOptions .jm-video-play{position:relative;color:white;background:#141014e6;border-radius:8px;padding:4px 10px;font-size:16px;line-height:1.3;}
+#jmVideoOptions .jm-video-title{padding:8px 9px;font-size:13px;line-height:1.3;font-weight:600;overflow-wrap:anywhere;}
+#jmVideoOptions .jm-video-queue{min-height:44px;margin-top:8px;}
+
 </style>
   <link rel="manifest" href="manifest-laboratorio-50.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -6059,13 +6073,25 @@ const jemaMedia=(()=>{
  function youtubeOptions(items,mode){
    const list=e('jmVideoOptions');list.replaceChildren();list.hidden=items.length===0;
    if(!items.length)return;
-   const add=(text,handler)=>{
-     const button=document.createElement('button');button.type='button';button.textContent=text;
-     button.style.cssText='width:100%;min-height:44px;margin:3px 0;text-align:left;white-space:normal';
-     button.addEventListener('click',handler);list.append(button);
-   };
-   if(mode==='hits'&&items.length>1)add('▶ Reproducir la selección',()=>youtubePlay(items[0],true,items.slice(1)));
-   items.forEach((item,i)=>add((i+1)+'. '+item.title,()=>youtubePlay(item,true)));
+   if(mode==='hits'&&items.length>1){
+     const queue=document.createElement('button');queue.type='button';queue.className='jm-video-queue';
+     queue.textContent='▶ Reproducir la selección';
+     queue.addEventListener('click',()=>youtubePlay(items[0],true,items.slice(1)));list.append(queue);
+   }
+   const grid=document.createElement('div');grid.className='jm-video-grid';
+   for(const item of items){
+     const button=document.createElement('button');button.type='button';button.className='jm-video-card';
+     const thumb=document.createElement('span');thumb.className='jm-video-thumb';thumb.setAttribute('aria-hidden','true');
+     const image=document.createElement('img');image.alt='';image.loading='lazy';image.decoding='async';
+     image.width=320;image.height=180;image.referrerPolicy='no-referrer';
+     image.addEventListener('error',()=>image.remove(),{once:true});
+     image.src='https://i.ytimg.com/vi/'+item.id+'/mqdefault.jpg';
+     const icon=document.createElement('span');icon.className='jm-video-play';icon.textContent='▶';
+     thumb.append(image,icon);
+     const title=document.createElement('span');title.className='jm-video-title';title.textContent=item.title;
+     button.append(thumb,title);button.addEventListener('click',()=>youtubePlay(item,true));grid.append(button);
+   }
+   list.append(grid);
  }
  function youtubePlay(item,autoplay=false,queue=[]){
    if(autoplay){
