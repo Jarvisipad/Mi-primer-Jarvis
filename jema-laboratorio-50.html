@@ -3531,6 +3531,73 @@ function shouldExtractPersonalFacts(text) {
   return explicitMemoryRequest || personalFact;
 }
 
+/* Preguntas familiares: solo consulta los recuerdos existentes; no usa búsqueda web. */
+function jemaSiblingCountIntent(text){
+  const n=normalizePersonalText(text).replace(/[¿?¡!.,:]/g,' ').replace(/\s+/g,' ').trim()
+    .replace(/^(?:(?:hola|oye|jema|gema|gemma|por favor)\s+)*/,'')
+    .replace(/^(?:dime |me puedes decir |puedes decirme |recuerdame )/,'')
+    .replace(/\s+por favor$/,'');
+  const m=n.match(/^cuant(as|os) (hermanas|hermanos) tengo$/);
+  return m&&((m[1]==='as')===(m[2]==='hermanas'))?m[2]:null;
+}
+function jemaSiblingNames(list){
+  const parts=String(list||'').trim().replace(/[.。]+$/u,'').split(/\s*(?:[,;]|\by\b|\be\b|\n)\s*/u).filter(Boolean);
+  if(!parts.length||parts.length>25)return null;
+  if(parts.some(p=>!/^\p{Lu}[\p{L}'’-]*(?:\s+[\p{L}'’-]+){0,5}$/u.test(p)||
+    /\b(?:entre otras?|etc|por ejemplo|y mas|son|tengo|tiene|llamada?s?|hermana?s?|hermano?s?)\b/.test(normalizePersonalText(p))))return null;
+  return new Set(parts.map(normalizePersonalText));
+}
+function jemaSiblingSummary(facts,relation){
+  if(relation!=='hermanas'&&relation!=='hermanos')return {};
+  const singular=relation.slice(0,-1);
+  const nums=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince'];
+  const quantity='(?:\\d{1,2}|'+nums.join('|')+'|un|una)';
+  const owner='(?:del usuario|de la usuaria)';
+  const heading=new RegExp('^(?:los nombres de )?(?:mis |sus |las |los )?'+relation+'(?:\\s+'+owner+')?\\s*(?::|(?:se llaman|son)\\s*:?)\\s*','u');
+  const separate=new RegExp('^(?:mi |su |la |el )?'+singular+'(?:\\s+'+owner+')?\\s*(?::|se llama\\s*:?)\\s*','u');
+  const count=new RegExp('^(?:(?:(?:el usuario|la usuaria)\\s+)?tiene\\s+|tengo\\s+|(?:numero|cantidad|total)\\s+de\\s+'+relation+'\\s*:\\s*)('+quantity+')(?:\\s+'+singular+'s?\\b|$|[.,;:])','u');
+  const zero=new RegExp('^(?:(?:(?:el usuario|la usuaria)\\s+)?no tiene|no tengo) '+relation+'(?:[.,;:]|$)','u');
+  const counts=new Set(), completeLists=[], listedNames=new Set();
+  for(const fact of facts){
+    const raw=String(fact?.content||'').trim();
+    const n=normalizePersonalText(raw).replace(/[.]+$/,'');
+    if(!n||n.length>3000||/\b(?:medias? hermanas?|medios? hermanos?|hermanastras?|hermanastros?)\b/.test(n))continue;
+    const number=n.match(count)?.[1];
+    if(zero.test(n))counts.add(0);
+    if(number!==undefined)counts.add(/^\d+$/.test(number)?Number(number):/^un[ao]?$/.test(number)?1:nums.indexOf(number));
+    const h=n.match(heading), one=n.match(separate);
+    // A complete enumeration has an explicit family heading/verb. Individual cards only give a lower bound.
+    const names=h?jemaSiblingNames(raw.trim().replace(/\s+/g,' ').slice(h[0].length)):one?jemaSiblingNames(raw.trim().replace(/\s+/g,' ').slice(one[0].length)):null;
+    if(names){
+      names.forEach(name=>listedNames.add(name));
+      if(h&&!/\b(?:algunas|algunos|entre ellas|entre ellos|etc)\b/.test(n))completeLists.push(names);
+    }
+  }
+  if(counts.size>1)return {conflict:true};
+  if(counts.size===1){
+    const total=[...counts][0];
+    return listedNames.size>total?{conflict:true}:{total};
+  }
+  if(completeLists.length){
+    const first=completeLists[0];
+    if(completeLists.some(a=>a.size!==first.size||[...a].some(name=>!first.has(name)))||listedNames.size>first.size)return {conflict:true};
+    return {total:first.size};
+  }
+  return {known:listedNames.size};
+}
+async function jemaSiblingReply(relation){
+  try{
+    const result=await api("facts_get");
+    if(!Array.isArray(result?.facts))throw Error('memory-unavailable');
+    const value=jemaSiblingSummary(result.facts,relation);
+    if(value.conflict)return "Encontré recuerdos que no coinciden sobre el total. Puedes revisarlos en Memoria avanzada.";
+    if(value.total===0)return "Según lo que guardaste, no tienes "+relation+".";
+    if(Number.isInteger(value.total))return "Según lo que guardaste, tienes "+value.total+" "+(value.total===1?relation.slice(0,-1):relation)+".";
+    if(value.known)return "Tengo "+value.known+" "+(value.known===1?"nombre registrado":"nombres registrados")+" de tus "+relation+", pero no puedo confirmar si son todos.";
+    return "No encontré un total confirmado en tus recuerdos. Puedes revisarlo en Memoria avanzada.";
+  }catch(_){return "No pude consultar tu memoria en este momento. Intenta de nuevo; no necesitas guardar el dato otra vez.";}
+}
+
 /* CONSULTAS 1 · FUENTES Y ESTADO DE LA CONSULTA */
 let pendingKnowledgeContext = null;
 
@@ -3934,6 +4001,16 @@ async function sendMessage(options = {}) {
       if(options.input?.kind==='voice'&&(mm.a==='youtube'||(mm.a==='youtubePick'&&response.speak)))await speak(answer);
     }catch(e){addMessage("assistant","Multimedia: "+e.message);}
     finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}
+    return;
+  }
+  const familyCountQuestion=jemaSiblingCountIntent(text);
+  if(familyCountQuestion){
+    $("command").value="";busy=true;$("send").disabled=true;pendingKnowledgeContext=null;
+    addMessage("user",text);setState("CONSULTANDO MEMORIA...");
+    try{
+      const answer=await jemaSiblingReply(familyCountQuestion);addMessage("assistant",answer);
+      setState("J.E.M.A. LISTO");await speak(answer);
+    }finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}
     return;
   }
   const knowledgeInput = normalizeKnowledgeInput(options.input);
