@@ -3654,6 +3654,64 @@ async function jemaSiblingReply(relation,nameQuestion){
   }catch(_){return "No pude consultar tu memoria en este momento. Intenta de nuevo; no necesitas guardar el dato otra vez.";}
 }
 
+/* Consultas personales directas: se resuelven con facts_get, no con búsqueda ni chat remoto. */
+function jemaProfileQuestion(text){
+  const n=normalizePersonalText(text).replace(/[¿?¡!.,:]/g,' ').replace(/\s+/g,' ').trim()
+    .replace(/^(?:(?:hola|oye|jema|gema|gemma|por favor)\s+)*/,'').replace(/\s+por favor$/,'')
+    .replace(/^(?:dime |recuerdame |puedes decirme |me puedes decir )/,'');
+  if(/^(?:donde trabajo(?: actualmente)?|(?:en|para) (?:que|cual) (?:lugar|empresa|institucion|hospital|clinica) trabajo(?: actualmente)?|(?:cual es )?(?:el nombre de |la direccion de |el lugar de )?mi (?:trabajo|lugar de trabajo|sitio de trabajo|lugar donde trabajo)|(?:cual es )?(?:el|mi) (?:lugar|sitio|centro) de trabajo(?: actual)?|(?:cual es )?(?:mi empleador|mi empresa))$/.test(n))return {field:'work'};
+  const f=n.match(/^(?:como se llama(?:n)?|cual es el nombre de|cuales son los nombres de|el nombre de|los nombres de|quien es|quienes son) (?:mi|mis) (mama|madre|papa|padre|esposas?|esposos?|parejas?)$/);
+  if(!f)return null;
+  const relation=f[1],field=({mama:'mother',madre:'mother',papa:'father',padre:'father'})[relation]||
+    (/^esposa/.test(relation)?'wife':/^esposo/.test(relation)?'husband':'partner');
+  return {field,multiple:/^(?:esposas|esposos|parejas)$/.test(relation)};
+}
+const jemaPrivateFields={
+  mother:{role:'madre|mama',keys:['madre','mama','mother','mother name','nombre de mi madre','nombre de mi mama']},
+  father:{role:'padre|papa',keys:['padre','papa','father','father name','nombre de mi padre','nombre de mi papa']},
+  wife:{role:'esposas?',keys:['esposa','esposas','wife','wife name','wives','nombre de mi esposa','nombres de mis esposas']},
+  husband:{role:'esposos?',keys:['esposo','esposos','husband','husband name','nombre de mi esposo']},
+  partner:{role:'parejas?',keys:['pareja','parejas','partner','partner name','nombre de mi pareja']},
+  work:{keys:['trabajo lugar','lugar trabajo','lugar de trabajo','lugar de trabajo actual','sitio de trabajo','centro de trabajo','institucion laboral','empresa','empleador','workplace','work place','work location','employer']}
+};
+function jemaProfileValues(facts,field){
+  const cfg=jemaPrivateFields[field],found=new Map();
+  for(const fact of facts){
+    const original=String(fact?.content||'').trim().replace(/\s+/g,' ');
+    const n=normalizePersonalText(original);
+    if(!n||n.length>800||/\b(?:exespos[oa]s?|anteriormente|ya no|trabajaba|antes trabajaba|empleador anterior)\b/.test(n))continue;
+    const key=normalizePersonalText(fact?.fact_key||'').replace(/[_-]+/g,' ').replace(/^(?:identidad|familia|trabajo) /,'').trim();
+    const directKey=cfg.keys.includes(key)||cfg.keys.includes(normalizePersonalText(fact?.fact_key||'').replace(/[_-]+/g,' '))||!!cfg.role&&new RegExp('^(?:nombre (?:de )?(?:la |el )?(?:'+cfg.role+')|(?:'+cfg.role+') nombre)$').test(key);
+    if(field==='work'){
+      const prefix=n.match(/^(?:(?:el lugar (?:de trabajo|donde trabaja) (?:del usuario|de la usuaria)|mi (?:lugar|sitio) de trabajo|mi trabajo|mi empleador|mi empresa|lugar de trabajo(?: actual)?)\s*(?::|es\s+)\s*|(?:(?:el usuario|la usuaria) )?trabaja\s+(?:en|para)\s+|trabajo\s+(?:en|para)\s+)/);
+      if(!prefix&&!directKey)continue;
+      const place=(prefix?original.slice(prefix[0].length):original).trim().replace(/\.$/,'');
+      const check=normalizePersonalText(place);
+      if(!check||check.length>180||/^(?:no (?:esta|se|indicado)|desconocid[oa]|sin datos|ningun[oa]|medico general$|medica general$)/.test(check)||/[?!]/.test(place))continue;
+      found.set(check,place);continue;
+    }
+    const prefix=n.match(new RegExp('^(?:(?:el nombre de|los nombres de) )?(?:mi |mis |su |sus |la |el |las |los )?(?:'+cfg.role+')(?: (?:del usuario|de la usuaria))?\\s*(?::|(?:se llama(?:n)?|es|son)\\s*:?)\\s*'));
+    if(!prefix&&!directKey)continue;
+    const value=prefix?original.slice(prefix[0].length):original;
+    const names=jemaSiblingNameParts(value);
+    if(!names)continue;
+    for(const [k,v] of names)found.set(k,v);
+  }
+  return [...found.values()];
+}
+async function jemaProfileReply(spec){
+  try{
+    const result=await api("facts_get");
+    if(!Array.isArray(result?.facts))throw Error('memory-unavailable');
+    const candidates=jemaProfileValues(result.facts,spec.field);
+    if(!candidates.length)return 'No encontré un recuerdo claro para esa pregunta. No voy a inventarlo; puedes revisarlo en Memoria avanzada.';
+    if(!spec.multiple&&candidates.length>1)return 'Encontré más de un dato para esta pregunta y no puedo saber cuál está vigente. Puedes revisarlos en Memoria avanzada.';
+    if(spec.field==='work')return 'Según lo que guardaste, tu lugar de trabajo es '+candidates[0]+'.';
+    const names=new Intl.ListFormat('es-CO',{type:'conjunction'}).format(candidates);
+    return (candidates.length===1?'En tus recuerdos figura ':'En tus recuerdos figuran ')+names+'.';
+  }catch(_){return 'No pude consultar tus recuerdos en este momento. No necesitas guardarlos otra vez.';}
+}
+
 /* CONSULTAS 1 · FUENTES Y ESTADO DE LA CONSULTA */
 let pendingKnowledgeContext = null;
 
@@ -4061,11 +4119,13 @@ async function sendMessage(options = {}) {
   }
   const familyNameQuestion=jemaSiblingNameIntent(text);
   const familyCountQuestion=jemaSiblingCountIntent(text);
-  if(familyCountQuestion||familyNameQuestion){
+  const profileQuestion=jemaProfileQuestion(text);
+  if(familyCountQuestion||familyNameQuestion||profileQuestion){
     $("command").value="";busy=true;$("send").disabled=true;pendingKnowledgeContext=null;
-    addMessage("user",text);setState("CONSULTANDO MEMORIA...");
+    // Show private replies but do not append them to the conversation sent on later chat turns.
+    addMessage("user",text,false);setState("CONSULTANDO MEMORIA...");
     try{
-      const answer=await jemaSiblingReply(familyCountQuestion||familyNameQuestion.relation,familyNameQuestion);addMessage("assistant",answer);
+      const answer=profileQuestion?await jemaProfileReply(profileQuestion):await jemaSiblingReply(familyCountQuestion||familyNameQuestion.relation,familyNameQuestion);addMessage("assistant",answer,false);
       setState("J.E.M.A. LISTO");await speak(answer,null,true);
     }finally{busy=false;$("send").disabled=false;if(handsFreeMode)scheduleHandsFreeRestart(300);}
     return;
