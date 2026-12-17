@@ -4922,7 +4922,7 @@ function saveVoicePrefs(){try{localStorage.setItem("JEMA43_VOICE_PREFS",JSON.str
 const jemaVoiceSample = 'Buenos días, señor. ¿Cómo amaneció? Si quiere, empezamos por lo más importante de hoy.';
 const voicePanel = document.createElement("div");
 voicePanel.style.cssText="margin-top:12px;display:grid;gap:8px;color:#8cefff;font-size:13px";
-voicePanel.innerHTML = `<strong>VOZ PERSONALIZADA · GRATUITA</strong><label for="jemaVoiceChoice">Voz en español (elige y escucha)</label><select id="jemaVoiceChoice" style="width:100%;background:#102331;color:#eafaff;padding:10px;border:1px solid #49829c;border-radius:6px"></select><label for="jemaRate">Velocidad: <span id="jemaRateVal"></span></label><input id="jemaRate" type="range" min="0.7" max="1.3" step="0.02"><label for="jemaPitch">Tono: <span id="jemaPitchVal"></span></label><input id="jemaPitch" type="range" min="0.8" max="1.3" step="0.05"><button type="button" id="jemaPreview">PROBAR VOZ DEL IPAD</button><button type="button" id="jemaOnlinePreview">PREPARAR MUESTRA EN LÍNEA</button><small>La muestra en línea usa la cuota de voz existente y no cambia tu voz habitual.</small><span id="jemaVoiceInfo" role="status"></span><span id="jemaOnlineVoiceInfo" role="status"></span>`;
+voicePanel.innerHTML = `<strong>VOZ PERSONALIZADA · GRATUITA</strong><label for="jemaVoiceChoice">Voz en español (elige y escucha)</label><select id="jemaVoiceChoice" style="width:100%;background:#102331;color:#eafaff;padding:10px;border:1px solid #49829c;border-radius:6px"></select><label for="jemaRate">Velocidad: <span id="jemaRateVal"></span></label><input id="jemaRate" type="range" min="0.7" max="1.3" step="0.02"><label for="jemaPitch">Tono: <span id="jemaPitchVal"></span></label><input id="jemaPitch" type="range" min="0.8" max="1.3" step="0.05"><button type="button" id="jemaPreview">PROBAR VOZ DEL IPAD</button><button type="button" id="jemaOnlinePreview">PREPARAR MUESTRA EN LÍNEA</button><small>La muestra en línea usa la cuota de voz existente y no cambia tu voz habitual.</small><span id="jemaVoiceInfo" role="status"></span><span id="jemaOnlineVoiceInfo" role="status"></span><button type="button" id="jemaPrepareGreetings">PREPARAR SALUDOS EN LÍNEA</button><small>Guarda cuatro saludos en este iPad. Solo la preparación usa cuota.</small><span id="jemaGreetingsInfo" role="status"></span>`;
 $("labVoice").parentElement.appendChild(voicePanel);
 const voiceChoice=$("jemaVoiceChoice"), voiceInfo=$("jemaVoiceInfo");
 function refreshVoiceChoices(){
@@ -4977,6 +4977,59 @@ onlinePreview.addEventListener("click",async()=>{
     onlineVoiceInfo.textContent="Lista. Toca «Escuchar muestra en línea» para oírla.";
   }catch(_){onlineVoiceInfo.textContent="No pude preparar la muestra en línea. Tu voz habitual sigue igual.";}
   finally{clearTimeout(timer);onlinePreview.disabled=false;}
+});
+const jemaGreetingTexts=Object.freeze({
+  morning:'Buenos días, señor, ¿en qué puedo ayudarte?',
+  afternoon:'Buenas tardes, señor, ¿en qué puedo ayudarte?',
+  night:'Buenas noches, señor, ¿en qué puedo ayudarte?',
+  short:'¿En qué puedo ayudarte? Te escucho.'
+});
+const jemaGreetingCacheName='jema-greetings-elevenlabs-v1';
+function jemaGreetingKey(text){return Object.keys(jemaGreetingTexts).find(k=>jemaGreetingTexts[k]===text);}
+function jemaGreetingURL(key){return new URL('./jema-saludos-local-v1/'+key,location.href).href;}
+async function jemaReadGreeting(text){
+  const key=jemaGreetingKey(text);
+  if(!key||!window.caches)return null;
+  let timer;
+  try{
+    return await Promise.race([new Promise(resolve=>{timer=setTimeout(()=>resolve(null),250);}), (async()=>{
+      const hit=await window.caches.match(jemaGreetingURL(key),{cacheName:jemaGreetingCacheName});
+      return hit?await hit.blob():null;
+    })()]);
+  }catch(_){return null;}
+  finally{clearTimeout(timer);}
+}
+const prepareGreetings=$("jemaPrepareGreetings"), greetingsInfo=$("jemaGreetingsInfo");
+prepareGreetings.addEventListener("click",async()=>{
+  if(!window.caches){greetingsInfo.textContent="Este navegador no permite guardar los saludos. Se conserva la voz del iPad.";return;}
+  prepareGreetings.disabled=true;
+  let count=0,quota=false,failed=false;
+  try{
+    const cache=await window.caches.open(jemaGreetingCacheName);
+    let credential;
+    for(const [key,text] of Object.entries(jemaGreetingTexts)){
+      const url=jemaGreetingURL(key);
+      if(await cache.match(url)){count++;continue;}
+      if(document.hidden||pageWasAway){failed=true;break;}
+      if(!credential)credential=getPassword();
+      if(!credential){failed=true;break;}
+      greetingsInfo.textContent="Preparando saludos… "+count+" de 4 guardados.";
+      const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),12000);
+      try{
+        const res=await fetch(WORKER_URL,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-JARVIS-PASSWORD':credential},body:JSON.stringify({action:'tts',userId:USER_ID,text:cleanJemaSpeech(text)})});
+        if(!res.ok){
+          const detail=await res.json().catch(()=>({}));quota=res.status===429||/quota_exceeded/i.test(JSON.stringify(detail));failed=true;break;
+        }
+        const blob=await res.blob();
+        if(!blob.size||!/^audio\//i.test(blob.type)){failed=true;break;}
+        await cache.put(url,new Response(blob,{headers:{'Content-Type':blob.type}}));count++;
+      }finally{clearTimeout(timeout);}
+    }
+  }catch(_){failed=true;}
+  finally{
+    prepareGreetings.disabled=false;
+    greetingsInfo.textContent=count===4&&!failed?"Cuatro saludos guardados. Prueba diciendo «Hola JEMA».":count+" de 4 guardados. "+(quota?"No queda cuota para completar la preparación.":"No pude completar la preparación.")+" Puedes retomarla sin volver a cargar los guardados.";
+  }
 });
 const voiceModeControl = document.createElement("button");
 voiceModeControl.type = "button";
@@ -5044,6 +5097,7 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
   const complete=()=>{if(typeof onFinished==='function'){try{onFinished();}catch(e){console.error('Error al terminar la voz:',e);}}if(handsFreeMode&&restartHandsFreeListening)restartHandsFreeListening(120);};
   const isGreeting=options.greeting===true;
   const onlineSample=options.onlineSample===true;
+  const greetingBlob=isGreeting?options.greetingBlob:null;
   const muted=onlineSample?false:isGreeting?labGreetingMuted:!speakingEnabled;
   if(cleanText&&!isGreeting&&!onlineSample)lastSpeechText=cleanText;
   if(!cleanText||muted||document.hidden||pageWasAway){complete();return Promise.resolve({reason:muted?'muted':document.hidden||pageWasAway?'background':'unavailable',started:false,ended:false});}
@@ -5101,10 +5155,10 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
     if(document.hidden||pageWasAway){job.finish('background',true);return;}
     // Las respuestas largas se leen íntegras con la voz elegida gratuita,
     // evitando la cuota de ElevenLabs y su límite por solicitud.
-    if(!onlineSample&&(isGreeting||forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500)){playLocal();return;}
+    if(!greetingBlob&&!onlineSample&&(isGreeting||forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500)){playLocal();return;}
     const fallback=()=>onlineSample?job.finish('sample-unavailable',true):playLocal();
     try{
-      job.startTimer=setTimeout(fallback,5000);let blob=premiumAudioCache.get(cleanText);
+      job.startTimer=setTimeout(fallback,greetingBlob?900:5000);let blob=greetingBlob||premiumAudioCache.get(cleanText);
       if(onlineSample&&!blob){fallback();return;}
       if(!blob){const res=await fetch(WORKER_URL,{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-JARVIS-PASSWORD':getPassword()},body:JSON.stringify({action:'tts',userId:USER_ID,text:cleanText})});
         if(!res.ok){const detail=await res.json().catch(()=>({}));if(job.done||localPlaying)return;if(JSON.stringify(detail).includes('quota_exceeded')){premiumBlockedUntil=Date.now()+86400000;try{localStorage.setItem('JEMA42_VOICE_BLOCK',String(premiumBlockedUntil));}catch(_){}}playLocal();return;}
@@ -5771,8 +5825,7 @@ const JEMA_WAKE_GREETING_KEY='jemaWakeGreetingV1';
 function jemaWakeGreetingSlot(date=new Date()){
   const {dateKey,hour}=getBogotaClockParts(date);
   const band=hour>=5&&hour<12?'morning':hour>=12&&hour<18?'afternoon':'night';
-  const opening={morning:'Buenos días',afternoon:'Buenas tardes',night:'Buenas noches'}[band];
-  return {dateKey,band,text:opening+', señor, ¿en qué puedo ayudarte?'};
+  return {dateKey,band,text:jemaGreetingTexts[band]};
 }
 async function jemaWakeGreetingOnce(speakLine,storage,slot,isCurrent){
   let alreadyGreeted=false;
@@ -5782,7 +5835,7 @@ async function jemaWakeGreetingOnce(speakLine,storage,slot,isCurrent){
   }catch(_){return 'storage-unavailable';}
   if(!isCurrent())return 'interrupted';
   let result;
-  try{result=await speakLine(alreadyGreeted?'¿En qué puedo ayudarte? Te escucho.':slot.text);}catch(_){return 'speech-error';}
+  try{result=await speakLine(alreadyGreeted?jemaGreetingTexts.short:slot.text);}catch(_){return 'speech-error';}
   if(!result?.started||!result?.ended||result.reason!=='end')return result?.reason||'speech-error';
   if(alreadyGreeted)return 'short-spoken';
   try{
@@ -5845,13 +5898,15 @@ const jema49Conversation=(()=>{
     limitTimer=setTimeout(()=>stop('Conversación detenida por límite de cinco minutos.'),300000);
     const beginListening=()=>{if(session===id){void jema49Capture.prepare();void arm(id);}};
     if(fromTap||labGreetingMuted){beginListening();return;}
-    const playGreeting=text=>{
+    const current=()=>session===id&&!document.hidden&&!pageWasAway;
+    const playGreeting=async text=>{
       status.textContent='Saludando… enseguida te escucho.';
-      const playback=speak(text,null,true,{greeting:true});
+      const greetingBlob=await jemaReadGreeting(text);
+      if(!current()||labGreetingMuted)return {reason:'interrupted',started:false,ended:false};
+      const playback=speak(text,null,true,{greeting:true,greetingBlob});
       id.greetingJob=activeSpeechJob;
       return playback;
     };
-    const current=()=>session===id&&!document.hidden&&!pageWasAway;
     void (async()=>{
       let result='unavailable';
       try{result=await jemaWakeGreetingOnce(playGreeting,window.localStorage,jemaWakeGreetingSlot(),current);}catch(_){}
