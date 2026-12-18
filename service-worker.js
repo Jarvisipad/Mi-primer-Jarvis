@@ -1,4 +1,6 @@
 const CACHE = 'jarvis-ipad-v03';
+const LAB_CACHE = 'jema-lab-shell-v1';
+const LAB_URL = new URL('jema-laboratorio-50.html', self.registration.scope);
 
 const FILES = [
   './',
@@ -15,19 +17,37 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys.filter(key => key !== CACHE).map(key => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
-  );
+  // No tocar las grabaciones de saludo ni otras cachés de este origen.
+  event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+
+  // El icono de JEMA 5.0 mantiene su URL, pero al abrir en línea busca la versión nueva.
+  // No se mezclan las páginas, credenciales o memorias de JARVIS y del laboratorio.
+  if (event.request.mode === 'navigate' && url.origin === LAB_URL.origin && url.pathname === LAB_URL.pathname) {
+    let write = Promise.resolve();
+    const response = fetch(event.request, {cache: 'no-store'}).then(async result => {
+      if (result.ok) {
+        const copy = result.clone();
+        write = caches.open(LAB_CACHE).then(cache => cache.put(LAB_URL.href, copy)).catch(() => {});
+        return result;
+      }
+      if (result.status < 500) return result;
+      const cached = await caches.open(LAB_CACHE).then(cache => cache.match(LAB_URL.href)).catch(() => null);
+      return cached || result;
+    }).catch(async error => {
+      const cached = await caches.open(LAB_CACHE).then(cache => cache.match(LAB_URL.href)).catch(() => null);
+      if (cached) return cached;
+      throw error;
+    });
+    event.respondWith(response);
+    event.waitUntil(response.then(() => write).catch(() => {}));
+    return;
+  }
 
   // Consultar siempre la versión más reciente de index.html
   if (
