@@ -2538,7 +2538,24 @@ if (false && "serviceWorker" in navigator) {
   });
 }
 let conversation = [];
-let speakingEnabled = false;
+// Guardar la elección del usuario, no la autorización temporal de reproducción.
+const jemaSpeechPreferenceKey = "JEMA_SPEECH_REPLIES_V1";
+function jemaReadSpeechPreference(){
+  try{
+    const value=localStorage.getItem(jemaSpeechPreferenceKey);
+    return value==="on"?true:value==="off"?false:null;
+  }catch(_){return null;}
+}
+let jemaSpeechPreference=jemaReadSpeechPreference();
+let speakingEnabled=jemaSpeechPreference===true;
+function jemaSetSpeechPreference(enabled){
+  jemaSpeechPreference=speakingEnabled=enabled;
+  try{localStorage.setItem(jemaSpeechPreferenceKey,enabled?"on":"off");}catch(_){}
+}
+function jemaRequestConversationVoice(){
+  if(jemaSpeechPreference===null)jemaSetSpeechPreference(true);
+  else speakingEnabled=jemaSpeechPreference;
+}
 let recognition = null;
 let handsFreeMode = false;
 
@@ -4559,7 +4576,7 @@ function micLog(event, detail = "") {
   const el=document.getElementById("micTraceOutput");
   if(el && !el.hidden) el.value=JSON.stringify(micTrace,null,2);
 }
-function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"audio-diag-20261217.1",events:micTrace},null,2);}
+function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"audio-reopen-20261217.1",events:micTrace},null,2);}
 micLog("page-ready",SpeechRecognition ? "recognition-supported" : "unsupported");
 const micPanel=document.createElement("details");
 micPanel.style.cssText="position:relative;margin:12px;padding:12px;border:1px solid #b58342;background:#151515;color:#ffd8a0;z-index:10";
@@ -5049,17 +5066,17 @@ if (SpeechRecognition) {
 
 /* VOZ DE RESPUESTA DE JARVIS */
 var labVoiceError = "";
-let labGreetingMuted = false;
+let labGreetingMuted = jemaSpeechPreference===false;
 function updateSpeechButton(message = "") {
   if ($("labVoice")) $("labVoice").textContent = "Voz: " + (message || labVoiceError || (!speakingEnabled ? "desactivada" : speechNeedsTap || voiceNeedsActivation() ? "toca ACTIVAR VOZ" : "lista"));
   $("speak").textContent = !speakingEnabled ? "🔇 VOZ DESACTIVADA"
     : speechNeedsTap ? "🔊 REACTIVAR VOZ"
-    : voiceNeedsActivation() ? "🔊 ACTIVAR VOZ" : "🔊 VOZ ACTIVADA";
+    : voiceNeedsActivation() ? "🔊 PROBAR VOZ" : "🔊 VOZ ACTIVADA";
   $("speak").setAttribute("aria-pressed", String(speakingEnabled));
   if ($("speechStatus")) $("speechStatus").textContent = "◈ Voz: " +
     (message || (!speakingEnabled ? "desactivada" : speechNeedsTap
-      ? "toca REACTIVAR VOZ para volver a intentarlo"
-      : voiceNeedsActivation() ? "pendiente de activación mediante un toque" : "lista"));
+      ? "si el navegador bloqueó el audio, puedes repetir la respuesta desde Inicio"
+      : voiceNeedsActivation() ? "activada en preferencias; se intentará reproducir al responder" : "lista"));
 }
 
 function prepareSpeechFromGesture() {
@@ -5410,14 +5427,14 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
 /* ACTIVAR O DESACTIVAR VOZ DE RESPUESTA */
 $("speak").addEventListener("click", () => {
   if (!speakingEnabled || speechNeedsTap || voiceNeedsActivation()) {
-    speakingEnabled = true;labGreetingMuted=false;
+    jemaSetSpeechPreference(true);labGreetingMuted=false;
     if (!voiceSessionActivated || speechNeedsTap) prepareSpeechFromGesture();
     else if(jemaReadyClip)speak(jemaGreetingTexts.short,null,true,{greeting:true,greetingBlob:jemaReadyClip});
     else speak("Soy Jema. Estoy lista.");
     updateSpeechButton();
     updateHandsFreeButton();
   } else {
-    speakingEnabled = false;labGreetingMuted=true;
+    jemaSetSpeechPreference(false);labGreetingMuted=true;
     if (activeSpeechJob) activeSpeechJob.finish("muted", true);
     updateSpeechButton();
     updateHandsFreeButton();
@@ -6019,7 +6036,7 @@ const jema49Capture = (() => {
         }catch(e){if(!j.cancelled&&job===j)note('No se pudo transcribir: '+(e.message||'error de audio'));}
         finally{reset(j);if(!busy&&!responseSpeaking&&!document.hidden)setState('J.E.M.A. EN ESPERA');if(!dispatchText)report(j,outcome);}
         if(dispatchText&&!document.hidden&&!pageWasAway&&$('command').value===dispatchText&&!busy&&!responseSpeaking&&j.allowed()){
-          speakingEnabled=true;updateSpeechButton();voiceCommandPending=true;
+          jemaRequestConversationVoice();updateSpeechButton();voiceCommandPending=true;
           try{await sendMessage({input:{kind:'voice',alternatives:[]}});outcome='answered';if(j.allowed())note('Pregunta procesada. Espera la siguiente escucha.');}
           catch(_){note('No se pudo procesar la pregunta.');outcome='stopped';}
           finally{if($('command').value===dispatchText)$('command').value='';voiceCommandPending=false;$('command').blur();report(j,outcome);}
@@ -6129,6 +6146,7 @@ const jema49Conversation=(()=>{
     }
     if(handsFreeMode)deactivateHandsFree();
     if(activeRecognitionSession)closeRecognitionSession(activeRecognitionSession,true,false);
+    jemaRequestConversationVoice();updateSpeechButton();
     const id={};session=id;show();micLog('conversation-start',fromTap?'tap':'shortcut');
     limitTimer=setTimeout(()=>stop('Conversación detenida por límite de cinco minutos.'),300000);
     const beginListening=()=>{if(session===id){void jema49Capture.prepare();void arm(id);}};
@@ -6331,10 +6349,10 @@ const jema606Spotify=(()=>{
       if(jema505VoiceDraft!==null&&$('command').value===jema505VoiceDraft){$('command').value='';jema505VoiceDraft=null;}
       else{review();status.textContent='Tienes una orden escrita pendiente de revisión.';return;}
     }
-    closeAll();speakingEnabled=true;updateSpeechButton();
+    closeAll();jemaRequestConversationVoice();updateSpeechButton();
     // El toque se utiliza inmediatamente para habilitar Web Audio. No se simula un gesto.
     void jema49Capture.prepare();
-    if(!voiceSessionActivated||speechNeedsTap){
+    if(speakingEnabled&&(!voiceSessionActivated||speechNeedsTap)){
       opening=true;refresh();Promise.resolve(prepareSpeechFromGesture()).finally(()=>{opening=false;if(!document.hidden&&!pageWasAway)jema49Conversation.start(true);refresh();});
     }else{jema49Conversation.start(true);refresh();}
   }
