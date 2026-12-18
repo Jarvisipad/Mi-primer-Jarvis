@@ -4576,7 +4576,7 @@ function micLog(event, detail = "") {
   const el=document.getElementById("micTraceOutput");
   if(el && !el.hidden) el.value=JSON.stringify(micTrace,null,2);
 }
-function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"audio-recovery-20261217.1",events:micTrace},null,2);}
+function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"listen-first-20261217.1",events:micTrace},null,2);}
 micLog("page-ready",SpeechRecognition ? "recognition-supported" : "unsupported");
 const micPanel=document.createElement("details");
 micPanel.style.cssText="position:relative;margin:12px;padding:12px;border:1px solid #b58342;background:#151515;color:#ffd8a0;z-index:10";
@@ -6189,6 +6189,12 @@ const jema49Conversation=(()=>{
     const beginListening=()=>{if(session===id)void arm(id);};
     if(greetedByShortcut){micLog('native-wake-greeting','handled-by-shortcut');beginListening();return;}
     if(fromTap||labGreetingMuted){beginListening();return;}
+    if(!voiceSessionActivated||speechNeedsTap){
+      // Si esta sesión todavía no reprodujo audio, no hagas esperar al micrófono
+      // por un saludo que Safari puede bloquear. Conserva la voz de las respuestas.
+      micLog('native-wake-greeting','listening-first');
+      beginListening();return;
+    }
     const current=()=>session===id&&!document.hidden&&!pageWasAway;
     const playGreeting=async text=>{
       status.textContent='Saludando… enseguida te escucho.';
