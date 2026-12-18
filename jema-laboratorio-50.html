@@ -4559,7 +4559,7 @@ function micLog(event, detail = "") {
   const el=document.getElementById("micTraceOutput");
   if(el && !el.hidden) el.value=JSON.stringify(micTrace,null,2);
 }
-function micSnapshot(){return JSON.stringify({version:"5.0",events:micTrace},null,2);}
+function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"audio-diag-20261217.1",events:micTrace},null,2);}
 micLog("page-ready",SpeechRecognition ? "recognition-supported" : "unsupported");
 const micPanel=document.createElement("details");
 micPanel.style.cssText="position:relative;margin:12px;padding:12px;border:1px solid #b58342;background:#151515;color:#ffd8a0;z-index:10";
@@ -5310,6 +5310,9 @@ function cleanJemaSpeech(text){
 }
 function speak(text,onFinished=null,forceLocal=false,options={}){
   const cleanText=cleanJemaSpeech(text);
+  const traceStarted=performance.now();
+  const trace=(phase)=>micLog('speech-phase',phase+' +'+Math.max(0,Math.round(performance.now()-traceStarted))+'ms');
+  trace(options.greeting===true?'job-greeting':options.onlineSample===true?'job-sample':'job-response');
   if(activeSpeechJob)activeSpeechJob.finish('replaced',true);
   const complete=()=>{if(typeof onFinished==='function'){try{onFinished();}catch(e){console.error('Error al terminar la voz:',e);}}if(handsFreeMode&&restartHandsFreeListening)restartHandsFreeListening(120);};
   const isGreeting=options.greeting===true;
@@ -5326,7 +5329,7 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
   const timers=()=>{clearTimeout(job.startTimer);clearTimeout(job.endTimer);clearTimeout(job.nextTimer);clearInterval(job.monitorTimer);};
   function stopAudio(){jemaAudio.onplaying=jemaAudio.onended=jemaAudio.onerror=null;jemaAudio.pause();if(audioUrl){jemaAudio.removeAttribute('src');URL.revokeObjectURL(audioUrl);audioUrl=null;}}
   job.finish=(reason='end',cancel=false)=>{
-    if(job.done)return;job.done=true;micLog('speech-finish',String(reason));timers();controller.abort();
+    if(job.done)return;job.done=true;micLog('speech-finish',String(reason));trace(job.started?'finish-after-start':'finish-without-start');timers();controller.abort();
     if(job.utterance&&localSynth){job.utterance.onstart=job.utterance.onend=job.utterance.onerror=null;if(cancel)localSynth.cancel();}
     greetingCore?.classList?.remove('jema-greeting-pulse');
     stopAudio();if(activeSpeechJob===job){activeSpeechJob=null;responseSpeaking=false;}
@@ -5339,7 +5342,8 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
   let localPlaying=false;
   const playLocal=()=>{
     if(job.done||localPlaying||activeSpeechJob!==job)return;localPlaying=true;timers();controller.abort();stopAudio();
-    if(!localSynth||!window.SpeechSynthesisUtterance){job.finish('speech-error',true);return;}
+    if(!localSynth||!window.SpeechSynthesisUtterance){trace('local-unavailable');job.finish('speech-error',true);return;}
+    trace('local-request');
     const chunks=jema50SpeechChunks(cleanText);let i=0;
     const voice=selectLocalVoice(localSynth.getVoices()),rate=voicePrefs.rate,pitch=voicePrefs.pitch;
     const next=()=>{
@@ -5352,7 +5356,7 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
       function advance(){if(job.done||ended||job.utterance!==u)return;ended=true;timers();u.onstart=u.onend=u.onerror=null;i++;job.nextTimer=setTimeout(next,40);}
       u.onstart=()=>{
         if(job.done||job.utterance!==u)return;started=true;startedAt=performance.now();clearTimeout(job.startTimer);
-        if(!job.started)micLog('local-speech-start');job.started=true;greetingCore?.classList?.add('jema-greeting-pulse');voiceSessionActivated=true;speechNeedsTap=false;
+        if(!job.started){micLog('local-speech-start');trace('local-start');}job.started=true;greetingCore?.classList?.add('jema-greeting-pulse');voiceSessionActivated=true;speechNeedsTap=false;
         labVoiceError='gratuita · '+(voice?voice.name:'voz española del sistema');updateSpeechButton();setState('J.E.M.A. HABLANDO...');
         // Un plazo por tramo evita cortar una respuesta extensa por duración total.
         job.endTimer=setTimeout(()=>job.finish('end-timeout',true),isGreeting?7000:Math.max(30000,chunk.length*180/rate+10000));
@@ -5374,19 +5378,30 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
     if(document.hidden||pageWasAway){job.finish('background',true);return;}
     // Las respuestas largas se leen íntegras con la voz elegida gratuita,
     // evitando la cuota de ElevenLabs y su límite por solicitud.
-    if(!greetingBlob&&!onlineSample&&(isGreeting||forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500)){playLocal();return;}
-    const fallback=()=>onlineSample?job.finish('sample-unavailable',true):playLocal();
+    if(!greetingBlob&&!onlineSample&&(isGreeting||forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500)){trace('local-selected');playLocal();return;}
+    let phase='audio-start';
+    const fallback=(cause)=>{if(job.done||localPlaying||job.started)return;trace('fallback-'+cause);return onlineSample?job.finish('sample-unavailable',true):playLocal();};
     try{
-      job.startTimer=setTimeout(fallback,greetingBlob?900:5000);let blob=greetingBlob||premiumAudioCache.get(cleanText);
-      if(onlineSample&&!blob){fallback();return;}
+      job.startTimer=setTimeout(()=>fallback(phase+'-timeout'),greetingBlob?900:5000);let blob=greetingBlob||premiumAudioCache.get(cleanText);
+      if(blob)trace(greetingBlob?'greeting-cached':'online-cached');
+      if(onlineSample&&!blob){fallback('sample-missing');return;}
+      if(!blob){phase='fetch-headers';trace('fetch-request');}
       if(!blob){const res=await fetch(WORKER_URL,{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-JARVIS-PASSWORD':getPassword()},body:JSON.stringify({action:'tts',userId:USER_ID,text:cleanText})});
-        if(!res.ok){const detail=await res.json().catch(()=>({}));if(job.done||localPlaying)return;if(JSON.stringify(detail).includes('quota_exceeded')){premiumBlockedUntil=Date.now()+86400000;try{localStorage.setItem('JEMA42_VOICE_BLOCK',String(premiumBlockedUntil));}catch(_){}}playLocal();return;}
-        blob=await res.blob();if(job.done||localPlaying)return;cacheJemaAudio(cleanText,blob);
+        if(job.done||localPlaying)return;
+        phase='fetch-body';
+        const code=Number.isInteger(res.status)&&res.status>=100&&res.status<=599?res.status:'other';
+        trace('fetch-http-'+code);
+        if(!res.ok){const detail=await res.json().catch(()=>({}));if(job.done||localPlaying)return;if(JSON.stringify(detail).includes('quota_exceeded')){premiumBlockedUntil=Date.now()+86400000;try{localStorage.setItem('JEMA42_VOICE_BLOCK',String(premiumBlockedUntil));}catch(_){}}fallback('http');return;}
+        blob=await res.blob();if(job.done||localPlaying)return;trace('fetch-body-ready');cacheJemaAudio(cleanText,blob);
       }
-      if(job.done||localPlaying)return;audioUrl=URL.createObjectURL(blob);
-      jemaAudio.onplaying=()=>{if(job.done||job.started||localPlaying)return;job.started=true;greetingCore?.classList?.add('jema-greeting-pulse');clearTimeout(job.startTimer);voiceSessionActivated=true;speechNeedsTap=false;labVoiceError='';updateSpeechButton('hablando con voz oficial');setState('J.E.M.A. HABLANDO...');job.endTimer=setTimeout(()=>job.finish('end-timeout',true),600000);job.monitorTimer=setInterval(()=>{if(job.done||activeSpeechJob!==job)return;const duration=jemaAudio.duration;if(jemaAudio.ended||(jemaAudio.paused&&Number.isFinite(duration)&&duration>0&&jemaAudio.currentTime>=duration-.08)){job.ended=true;job.finish('end');}},250);};
-      jemaAudio.onended=()=>{if(!job.done){job.ended=true;job.finish('end');}};jemaAudio.onerror=()=>{if(!job.started)fallback();else job.finish('audio-error',true);};jemaAudio.src=audioUrl;await jemaAudio.play();
-    }catch(_){if(!job.done&&!localPlaying){if(!job.started)fallback();else job.finish('speech-error',true);}}
+      if(job.done||localPlaying)return;phase='audio-start';audioUrl=URL.createObjectURL(blob);
+      jemaAudio.onplaying=()=>{if(job.done||job.started||localPlaying)return;job.started=true;trace('audio-playing');greetingCore?.classList?.add('jema-greeting-pulse');clearTimeout(job.startTimer);voiceSessionActivated=true;speechNeedsTap=false;labVoiceError='';updateSpeechButton('hablando con voz oficial');setState('J.E.M.A. HABLANDO...');job.endTimer=setTimeout(()=>job.finish('end-timeout',true),600000);job.monitorTimer=setInterval(()=>{if(job.done||activeSpeechJob!==job)return;const duration=jemaAudio.duration;if(jemaAudio.ended||(jemaAudio.paused&&Number.isFinite(duration)&&duration>0&&jemaAudio.currentTime>=duration-.08)){job.ended=true;job.finish('end');}},250);};
+      jemaAudio.onended=()=>{if(!job.done){job.ended=true;job.finish('end');}};jemaAudio.onerror=()=>{if(!job.started)fallback('audio-event');else job.finish('audio-error',true);};jemaAudio.src=audioUrl;trace('audio-play-request');await jemaAudio.play();
+      if(!job.done&&!localPlaying)trace('audio-play-resolved');
+    }catch(error){if(!job.done&&!localPlaying){
+      const kind=error?.name==='NotAllowedError'?'blocked':error?.name==='NotSupportedError'?'unsupported':error?.name==='AbortError'?'aborted':'other';
+      if(!job.started)fallback(phase+'-'+kind);else job.finish('speech-error',true);
+    }}
   };
   if(activeRecognitionSession)finishRecognitionCapture(activeRecognitionSession).then(()=>new Promise(resolve=>setTimeout(resolve,180))).then(play);else void play();
   return finished;
