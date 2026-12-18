@@ -4576,7 +4576,7 @@ function micLog(event, detail = "") {
   const el=document.getElementById("micTraceOutput");
   if(el && !el.hidden) el.value=JSON.stringify(micTrace,null,2);
 }
-function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"audio-reopen-20261217.1",events:micTrace},null,2);}
+function micSnapshot(){return JSON.stringify({version:"5.0",audioBuild:"audio-recovery-20261217.1",events:micTrace},null,2);}
 micLog("page-ready",SpeechRecognition ? "recognition-supported" : "unsupported");
 const micPanel=document.createElement("details");
 micPanel.style.cssText="position:relative;margin:12px;padding:12px;border:1px solid #b58342;background:#151515;color:#ffd8a0;z-index:10";
@@ -5340,11 +5340,19 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
   if(cleanText&&!isGreeting&&!onlineSample)lastSpeechText=cleanText;
   if(!cleanText||muted||document.hidden||pageWasAway){complete();return Promise.resolve({reason:muted?'muted':document.hidden||pageWasAway?'background':'unavailable',started:false,ended:false});}
   labVoiceError='';
-  const controller=new AbortController();let audioUrl=null,resolveSpeech;
+  const controller=new AbortController();
+  let audioUrl=null,resolveSpeech,conversationOutput=null,webAudioTried=false,speechBlob=null;
   const finished=new Promise(resolve=>{resolveSpeech=resolve;});
   const job={utterance:null,done:false,started:false,ended:false,startTimer:null,endTimer:null,monitorTimer:null,nextTimer:null,finish:null};
   const timers=()=>{clearTimeout(job.startTimer);clearTimeout(job.endTimer);clearTimeout(job.nextTimer);clearInterval(job.monitorTimer);};
-  function stopAudio(){jemaAudio.onplaying=jemaAudio.onended=jemaAudio.onerror=null;jemaAudio.pause();if(audioUrl){jemaAudio.removeAttribute('src');URL.revokeObjectURL(audioUrl);audioUrl=null;}}
+  function stopAudio(){
+    jemaAudio.onplaying=jemaAudio.onended=jemaAudio.onerror=null;jemaAudio.pause();
+    if(audioUrl){jemaAudio.removeAttribute('src');URL.revokeObjectURL(audioUrl);audioUrl=null;}
+    if(conversationOutput){
+      const node=conversationOutput;conversationOutput=null;node.onended=null;
+      try{node.stop();}catch(_){}try{node.disconnect();}catch(_){}
+    }
+  }
   job.finish=(reason='end',cancel=false)=>{
     if(job.done)return;job.done=true;micLog('speech-finish',String(reason));trace(job.started?'finish-after-start':'finish-without-start');timers();controller.abort();
     if(job.utterance&&localSynth){job.utterance.onstart=job.utterance.onend=job.utterance.onerror=null;if(cancel)localSynth.cancel();}
@@ -5398,8 +5406,35 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
     if(!greetingBlob&&!onlineSample&&(isGreeting||forceLocal||hybridMode!=='auto'||Date.now()<premiumBlockedUntil||cleanText.length>2500)){trace('local-selected');playLocal();return;}
     let phase='audio-start';
     const fallback=(cause)=>{if(job.done||localPlaying||job.started)return;trace('fallback-'+cause);return onlineSample?job.finish('sample-unavailable',true):playLocal();};
+    function recoverOnlineAudio(cause){
+      if(webAudioTried||onlineSample||job.done||localPlaying||job.started||!speechBlob||document.hidden||pageWasAway)return false;
+      let context=null;
+      try{if(jema49Conversation.isActive())context=jema49Capture.runningPlaybackContext();}catch(_){}
+      if(!context)return false;
+      // Reutiliza el audio ya recibido y únicamente un contexto que Safari ya permita usar.
+      // No reabre el micrófono, no solicita otra síntesis y no guarda los bytes.
+      webAudioTried=true;timers();stopAudio();trace('web-audio-try-'+cause);
+      job.startTimer=setTimeout(()=>fallback('web-audio-timeout'),isGreeting?750:1800);
+      void (async()=>{
+        try{
+          const decoded=await context.decodeAudioData(await speechBlob.arrayBuffer());
+          if(job.done||localPlaying||activeSpeechJob!==job)return;
+          if(document.hidden||pageWasAway){job.finish('background',true);return;}
+          if(context.state!=='running'||!Number.isFinite(decoded.duration)||decoded.duration<=0){fallback('web-audio-not-running');return;}
+          const node=context.createBufferSource();
+          conversationOutput=node;node.buffer=decoded;node.connect(context.destination);
+          node.onended=()=>{if(!job.done&&conversationOutput===node){job.ended=true;job.finish('end');}};
+          node.start();job.started=true;trace('web-audio-start');clearTimeout(job.startTimer);
+          greetingCore?.classList?.add('jema-greeting-pulse');
+          voiceSessionActivated=true;speechNeedsTap=false;labVoiceError='';
+          updateSpeechButton('hablando con voz oficial');setState('J.E.M.A. HABLANDO...');
+          job.endTimer=setTimeout(()=>job.finish('end-timeout',true),Math.min(600000,Math.max(5000,decoded.duration*1000+4500)));
+        }catch(_){fallback('web-audio-error');}
+      })();
+      return true;
+    }
     try{
-      job.startTimer=setTimeout(()=>fallback(phase+'-timeout'),greetingBlob?900:5000);let blob=greetingBlob||premiumAudioCache.get(cleanText);
+      job.startTimer=setTimeout(()=>{if(!(phase==='audio-start'&&recoverOnlineAudio('start-timeout')))fallback(phase+'-timeout');},greetingBlob?900:5000);let blob=greetingBlob||premiumAudioCache.get(cleanText);
       if(blob)trace(greetingBlob?'greeting-cached':'online-cached');
       if(onlineSample&&!blob){fallback('sample-missing');return;}
       if(!blob){phase='fetch-headers';trace('fetch-request');}
@@ -5411,13 +5446,13 @@ function speak(text,onFinished=null,forceLocal=false,options={}){
         if(!res.ok){const detail=await res.json().catch(()=>({}));if(job.done||localPlaying)return;if(JSON.stringify(detail).includes('quota_exceeded')){premiumBlockedUntil=Date.now()+86400000;try{localStorage.setItem('JEMA42_VOICE_BLOCK',String(premiumBlockedUntil));}catch(_){}}fallback('http');return;}
         blob=await res.blob();if(job.done||localPlaying)return;trace('fetch-body-ready');cacheJemaAudio(cleanText,blob);
       }
-      if(job.done||localPlaying)return;phase='audio-start';audioUrl=URL.createObjectURL(blob);
+      if(job.done||localPlaying)return;phase='audio-start';speechBlob=blob;audioUrl=URL.createObjectURL(blob);
       jemaAudio.onplaying=()=>{if(job.done||job.started||localPlaying)return;job.started=true;trace('audio-playing');greetingCore?.classList?.add('jema-greeting-pulse');clearTimeout(job.startTimer);voiceSessionActivated=true;speechNeedsTap=false;labVoiceError='';updateSpeechButton('hablando con voz oficial');setState('J.E.M.A. HABLANDO...');job.endTimer=setTimeout(()=>job.finish('end-timeout',true),600000);job.monitorTimer=setInterval(()=>{if(job.done||activeSpeechJob!==job)return;const duration=jemaAudio.duration;if(jemaAudio.ended||(jemaAudio.paused&&Number.isFinite(duration)&&duration>0&&jemaAudio.currentTime>=duration-.08)){job.ended=true;job.finish('end');}},250);};
       jemaAudio.onended=()=>{if(!job.done){job.ended=true;job.finish('end');}};jemaAudio.onerror=()=>{if(!job.started)fallback('audio-event');else job.finish('audio-error',true);};jemaAudio.src=audioUrl;trace('audio-play-request');await jemaAudio.play();
-      if(!job.done&&!localPlaying)trace('audio-play-resolved');
-    }catch(error){if(!job.done&&!localPlaying){
+      if(!job.done&&!localPlaying&&!webAudioTried)trace('audio-play-resolved');
+    }catch(error){if(!job.done&&!localPlaying&&!webAudioTried){
       const kind=error?.name==='NotAllowedError'?'blocked':error?.name==='NotSupportedError'?'unsupported':error?.name==='AbortError'?'aborted':'other';
-      if(!job.started)fallback(phase+'-'+kind);else job.finish('speech-error',true);
+      if(!job.started){if(!(kind==='blocked'&&phase==='audio-start'&&recoverOnlineAudio('blocked')))fallback(phase+'-'+kind);}else job.finish('speech-error',true);
     }}
   };
   if(activeRecognitionSession)finishRecognitionCapture(activeRecognitionSession).then(()=>new Promise(resolve=>setTimeout(resolve,180))).then(play);else void play();
@@ -6053,7 +6088,7 @@ const jema49Capture = (() => {
   button.onclick=()=>{if(job){finish(job,'manual');return;}void start(false);};
   cancel.onclick=()=>cancelJob();
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelJob();});window.addEventListener('pagehide',()=>cancelJob());
-  return {start,prepare,isBusy:()=>!!job,cancel:cancelJob,suspend:()=>{if(context?.state==='running')void context.suspend().catch(()=>{});}};
+  return {start,prepare,isBusy:()=>!!job,cancel:cancelJob,runningPlaybackContext:()=>context?.state==='running'?context:null,suspend:()=>{if(context?.state==='running')void context.suspend().catch(()=>{});}};
 })();
 
 
@@ -6149,7 +6184,9 @@ const jema49Conversation=(()=>{
     jemaRequestConversationVoice();updateSpeechButton();
     const id={};session=id;show();micLog('conversation-start',fromTap?'tap':'shortcut');
     limitTimer=setTimeout(()=>stop('Conversación detenida por límite de cinco minutos.'),300000);
-    const beginListening=()=>{if(session===id){void jema49Capture.prepare();void arm(id);}};
+    // Preparar la salida antes del saludo no pide acceso al micrófono.
+    void jema49Capture.prepare();
+    const beginListening=()=>{if(session===id)void arm(id);};
     if(greetedByShortcut){micLog('native-wake-greeting','handled-by-shortcut');beginListening();return;}
     if(fromTap||labGreetingMuted){beginListening();return;}
     const current=()=>session===id&&!document.hidden&&!pageWasAway;
