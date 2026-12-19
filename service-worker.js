@@ -26,6 +26,17 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(event.request.url);
 
+  // La edición de Windows consulta la red al abrirse; no reutilizar HTML vencido.
+  const windowsURL = new URL('jema-conversacion-windows.html', self.registration.scope);
+  if (event.request.mode === 'navigate' && url.origin === windowsURL.origin && url.pathname === windowsURL.pathname) {
+    event.respondWith(fetch(event.request, {cache: 'no-store'}).catch(async error => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      throw error;
+    }));
+    return;
+  }
+
   // El icono de JEMA 5.0 mantiene su URL, pero al abrir en línea busca la versión nueva.
   // No se mezclan las páginas, credenciales o memorias de JARVIS y del laboratorio.
   if (event.request.mode === 'navigate' && url.origin === LAB_URL.origin && url.pathname === LAB_URL.pathname) {
